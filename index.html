@@ -2085,8 +2085,8 @@ function periksaBackupOtomatis() {
     reader.onload = function(e) {
         try {
             const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, {type: 'array'});
-            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false});
+            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { raw: false, dateNF: 'yyyy-mm-dd' });
 
             if (jsonData.length > 0) {
                 let riwayatHarian = {}; 
@@ -2109,8 +2109,8 @@ function periksaBackupOtomatis() {
                         const nipIdx = headerArr.findIndex(h => h.toLowerCase().trim() === 'nip');
                         const namaIdx = headerArr.findIndex(h => h.toLowerCase().trim() === 'nama');
                         const sekolahIdx = headerArr.findIndex(h => h.toLowerCase().trim() === 'sekolah');
-                        const tglIdx = headerArr.findIndex(h => h.toLowerCase().trim() === 'tanggal');
-                        const jamIdx = headerArr.findIndex(h => h.toLowerCase().trim() === 'jam');
+                        const tglIdx = headerArr.findIndex(h => ['tanggal', 'tgl', 'date'].some(kw => h.toLowerCase().trim().includes(kw)));
+                        const jamIdx = headerArr.findIndex(h => ['jam', 'waktu', 'time'].some(kw => h.toLowerCase().trim().includes(kw)));
                         const statusIdx = headerArr.findIndex(h => h.toLowerCase().trim() === 'status');
 
                         nipPegawai = nipIdx !== -1 ? String(valueArr[nipIdx] || '').trim() : '-';
@@ -2120,12 +2120,17 @@ function periksaBackupOtomatis() {
                         jam = jamIdx !== -1 ? String(valueArr[jamIdx] || '').trim() : '';
                         status = statusIdx !== -1 ? String(valueArr[statusIdx] || '').trim().toUpperCase() : '';
                     } else {
-                        nipPegawai = String(row['NIP'] || row['nip'] || '-').trim();
-                        namaPegawai = String(row['nama'] || row['Nama'] || row['NAMA'] || row['Nama Pegawai'] || '-').trim();
-                        namaSekolah = String(row['sekolah'] || row['Sekolah'] || row['SEKOLAH'] || '-').trim();
-                        tanggal = String(row['tanggal'] || row['Tanggal'] || '').trim();
-                        jam = String(row['jam'] || row['Jam'] || '').trim();
-                        status = String(row['status'] || row['Status'] || '').trim().toUpperCase();
+                        const getCol = (keywords) => {
+                            let foundKey = keys.find(k => keywords.some(kw => k.toLowerCase().trim() === kw || k.toLowerCase().trim().includes(kw)));
+                            return foundKey ? String(row[foundKey] || '').trim() : '';
+                        };
+
+                        nipPegawai = getCol(['nip']) || '-';
+                        namaPegawai = getCol(['nama pegawai', 'nama', 'name']) || '-';
+                        namaSekolah = getCol(['sekolah', 'school_name', 'school']) || '-';
+                        tanggal = getCol(['tanggal', 'tgl', 'date']);
+                        jam = getCol(['jam', 'waktu', 'time']);
+                        status = getCol(['status', 'keterangan']).toUpperCase();
                     }
 
                     if (nipPegawai === '-' || nipPegawai === '' || !tanggal) return;
