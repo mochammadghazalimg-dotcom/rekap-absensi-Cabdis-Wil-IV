@@ -2925,7 +2925,7 @@ function cariDataUntukEdit() {
                     <input type="number" id="editTanpaKet_${index}" value="${((parseInt(l.hadir)||0)+(parseInt(l.izin||l.izinSakit)||0)+(parseInt(l.cuti)||0)+(parseInt(l.sakit)||0)+(parseInt(l.dinasLuar)||0))===0 ? 1 : 0}" min="0" max="1" oninput="aturStatusEdit(${index}, 'tk')" class="w-14 p-1 border border-red-300 rounded text-center font-bold text-red-600">
                 </td>
                 <td class="p-3 text-center">
-                    <button onclick="konfirmasiSimpanEdit('${l.nip}', '${l.tanggalStr || ''}|${l.dd}|${l.mm}|${yyyyStr}', ${index}, '${String(l.nama||'').replace(/'/g, "\\'")}', '${String(l.sekolah||'-').replace(/'/g, "\\'")}')" class="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 rounded text-xs font-bold shadow flex items-center gap-1 mx-auto">
+                    <button onclick="konfirmasiSimpanEdit('${l.nip}', '${(l.tanggalStr || '') + '|' + l.dd + '|' + l.mm + '|' + yyyyStr}', ${index}, decodeURIComponent('${encodeURIComponent(l.nama || '')}'), decodeURIComponent('${encodeURIComponent(l.sekolah || '-')}'))" class="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 rounded text-xs font-bold shadow flex items-center gap-1 mx-auto">
                         <i class="fa-solid fa-floppy-disk"></i> Simpan
                     </button>
                 </td>
