@@ -1568,13 +1568,53 @@ function periksaBackupOtomatis() {
             });
 
             // 3. SINKRONKAN DATABASE GOOGLE SHEETS
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run.simpanDataPegawaiKeSheet(dummyPegawai);
-                google.script.run.simpanLogHarianKeSheet(dummyLogHarian);
-            }
+            // Pastikan semua field bersih (string/number murni, bebas objek Date)
+                let cleanLogPayload = dummyLogHarian.map(l => ({
+                    nip: String(l.nip || '').replace(/['\s]/g, ''),
+                    nama: String(l.nama || ''),
+                    sekolah: String(l.sekolah || ''),
+                    yyyy: Number(l.yyyy) || currentYear,
+                    mm: Number(l.mm) || currentMonth,
+                    dd: Number(l.dd) || 1,
+                    hadir: Number(l.hadir) || 0,
+                    terlambatMin: Number(l.terlambatMin) || 0,
+                    cepatPulangMin: Number(l.cepatPulangMin) || 0,
+                    izin: Number(l.izin) || 0,
+                    cuti: Number(l.cuti) || 0,
+                    sakit: Number(l.sakit) || 0,
+                    dinasLuar: Number(l.dinasLuar) || 0
+                }));
 
-            // 4. REFRESH TAMPILAN
-            renderDataPegawai(document.getElementById('content-area'));
+                renderRekapAbsen(document.getElementById('content-area'));
+
+                if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    Swal.fire({
+                        title: 'Menyimpan ke Database...',
+                        text: `Mengirim ${cleanLogPayload.length} baris log harian ke Google Sheets...`,
+                        allowOutsideClick: false,
+                        didOpen: () => { Swal.showLoading(); }
+                    });
+
+                    google.script.run
+                        .withSuccessHandler(function(resLog) {
+                            if (resLog !== "OK") {
+                                Swal.fire('Gagal Simpan Log_Harian', String(resLog), 'error');
+                                return;
+                            }
+                            google.script.run
+                                .withSuccessHandler(function(resRekap) {
+                                    Swal.fire('Tersimpan!', `${cleanLogPayload.length} data presensi berhasil disimpan ke Google Sheets.`, 'success');
+                                })
+                                .withFailureHandler(function(err) {
+                                    Swal.fire('Error Simpan Rekap', err.message, 'error');
+                                })
+                                .simpanRekapAbsenKeSheet(dummyAbsensi);
+                        })
+                        .withFailureHandler(function(err) {
+                            Swal.fire('Error Simpan Log', err.message, 'error');
+                        })
+                        .simpanLogHarianKeSheet(cleanLogPayload);
+                }
             
             Swal.fire({
                 icon: 'success',
@@ -2088,8 +2128,8 @@ function periksaBackupOtomatis() {
     reader.onload = function(e) {
         try {
             const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, {type: 'array'});
-            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false});
+            const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false, dateNF: 'yyyy-mm-dd'});
 
             if (jsonData.length > 0) {
                 let riwayatHarian = {}; 
@@ -2358,8 +2398,22 @@ function periksaBackupOtomatis() {
                 sinkronkanMasterKeAbsensi();
 
                 if (typeof google !== 'undefined' && google.script && google.script.run) {
-                    google.script.run.simpanRekapAbsenKeSheet(dummyAbsensi);
-                    google.script.run.simpanLogHarianKeSheet(dummyLogHarian);
+                    google.script.run
+                        .withSuccessHandler(function(res) {
+                            if (res !== "OK") {
+                                Swal.fire('Gagal Simpan Log_Harian', String(res), 'error');
+                            }
+                        })
+                        .withFailureHandler(function(err) {
+                            Swal.fire('Error Server Log_Harian', err.message, 'error');
+                        })
+                        .simpanLogHarianKeSheet(dummyLogHarian);
+
+                    google.script.run
+                        .withFailureHandler(function(err) {
+                            Swal.fire('Error Server Rekap_Absen', err.message, 'error');
+                        })
+                        .simpanRekapAbsenKeSheet(dummyAbsensi);
                 }
 
                 renderRekapAbsen(document.getElementById('content-area'));
