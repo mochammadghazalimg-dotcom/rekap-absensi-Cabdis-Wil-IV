@@ -1200,8 +1200,8 @@ function periksaBackupOtomatis() {
             reader.onload = function(e) {
                 try {
                     const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
-                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false, dateNF: 'yyyy-mm-dd'});
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false});
                     
                     if (jsonData.length > 0) {
                         let count = 0;
@@ -1568,12 +1568,12 @@ function periksaBackupOtomatis() {
             });
 
             // 3. SINKRONKAN DATABASE GOOGLE SHEETS
-            sinkronkanMasterKeAbsensi();
             if (typeof google !== 'undefined' && google.script && google.script.run) {
                 google.script.run.simpanDataPegawaiKeSheet(dummyPegawai);
                 google.script.run.simpanLogHarianKeSheet(dummyLogHarian);
-                google.script.run.simpanRekapAbsenKeSheet(dummyAbsensi);
             }
+
+            // 4. REFRESH TAMPILAN
             renderDataPegawai(document.getElementById('content-area'));
             
             Swal.fire({
@@ -2061,10 +2061,6 @@ function periksaBackupOtomatis() {
 
                 if (parts[0].length === 4) {
                     yyyy = p1; mm = p2; dd = p3;
-                } else if (dateStr.includes('-') && parts[2].length === 2) {
-                    // Format default SheetJS untuk sel tanggal Excel (mm-dd-yy)
-                    mm = p1; dd = p2;
-                    yyyy = p3 < 100 ? p3 + 2000 : p3;
                 } else {
                     // Format Indonesia DD/MM/YYYY (seperti 20/11/2026)
                     if (p1 > 12) {
@@ -2088,8 +2084,8 @@ function periksaBackupOtomatis() {
     reader.onload = function(e) {
         try {
             const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, {type: 'array', cellDates: true});
-            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false, dateNF: 'yyyy-mm-dd'});
+            const workbook = XLSX.read(data, {type: 'array'});
+            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false});
 
             if (jsonData.length > 0) {
                 let riwayatHarian = {}; 
@@ -2356,129 +2352,65 @@ function periksaBackupOtomatis() {
                 });
 
                 sinkronkanMasterKeAbsensi();
-                renderRekapAbsen(document.getElementById('content-area'));
-
-                let jumlahRekapBaru = Object.keys(riwayatHarian).length;
-
-                // Bersihkan payload menjadi tipe primitif murni (bebas objek Date/undefined)
-                let cleanLogPayload = dummyLogHarian.map(l => ({
-                    nip: String(l.nip || '').replace(/['\s]/g, ''),
-                    nama: String(l.nama || ''),
-                    sekolah: String(l.sekolah || ''),
-                    yyyy: Number(l.yyyy) || currentYear,
-                    mm: Number(l.mm) || currentMonth,
-                    dd: Number(l.dd) || 1,
-                    hadir: Number(l.hadir) || 0,
-                    terlambatMin: Number(l.terlambatMin) || 0,
-                    cepatPulangMin: Number(l.cepatPulangMin) || 0,
-                    izin: Number(l.izin) || 0,
-                    cuti: Number(l.cuti) || 0,
-                    sakit: Number(l.sakit) || 0,
-                    dinasLuar: Number(l.dinasLuar) || 0
-                }));
-
-                let cleanRekapPayload = dummyAbsensi.map(a => ({
-                    nip: String(a.nip || '').replace(/['\s]/g, ''),
-                    nama: String(a.nama || ''),
-                    sekolah: String(a.sekolah || ''),
-                    hariKerja: Number(a.hariKerja) || 0,
-                    hadir: Number(a.hadir) || 0,
-                    terlambatMin: Number(a.terlambatMin) || 0,
-                    cepatPulangMin: Number(a.cepatPulangMin) || 0,
-                    izin: Number(a.izin) || 0,
-                    cuti: Number(a.cuti) || 0,
-                    sakit: Number(a.sakit) || 0,
-                    dinasLuar: Number(a.dinasLuar) || 0,
-                    tanpaKet: Number(a.tanpaKet) || 0
-                }));
-
-                const tampilkanHasilAkhirUpload = () => {
-                    if (asnDoubleStatus.length > 0 || asnTidakTerdaftar.length > 0) {
-                        let htmlPeringatan = `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded p-2 mb-3 text-xs text-left font-semibold"><i class="fa-solid fa-circle-check mr-1"></i> ${jumlahRekapBaru} data presensi valid berhasil disimpan ke Google Sheets.</div>`;
-
-                        if (asnDoubleStatus.length > 0) {
-                            let listDoubleHtml = asnDoubleStatus.map(x => 
-                                `<div class="border-b border-red-200 py-2 text-left text-xs">
-                                    <p class="text-slate-800 leading-relaxed">
-                                        ASN <b class="text-red-700">${x.nama}</b> (NIP: <b class="font-mono">${x.nip}</b>, <b>${x.sekolah}</b>) sudah ada <b class="text-red-700 uppercase">${x.statusAda}</b> di tanggal <b>${x.tanggal}</b>.
-                                    </p>
-                                </div>`
-                            ).join('');
-
-                            htmlPeringatan += `
-                                <div class="text-xs text-slate-700 mb-2 text-left">
-                                    <b class="text-red-600">PERINGATAN DOUBLE INPUT:</b> Data berikut <b>DITOLAK</b> karena sudah tersimpan di database pada tanggal yang sama:
-                                </div>
-                                <div class="bg-red-50 border border-red-200 rounded p-2.5 max-h-40 overflow-y-auto mb-3">
-                                    ${listDoubleHtml}
-                                </div>
-                            `;
-                        }
-
-                        if (asnTidakTerdaftar.length > 0) {
-                            let listHtml = asnTidakTerdaftar.map(x => 
-                                `<div class="border-b border-slate-200 py-1.5 text-left text-xs">
-                                    <p class="font-bold text-slate-800">${x.nama}</p>
-                                    <p class="text-slate-500 font-mono">NIP: ${x.nip} | ${x.sekolah}</p>
-                                </div>`
-                            ).join('');
-
-                            htmlPeringatan += `
-                                <div class="text-xs text-slate-700 mb-2 text-left">
-                                    <b>PERINGATAN NIP TIDAK TERDAFTAR:</b> Terdapat <b>${asnTidakTerdaftar.length} ASN</b> yang tidak dibaca karena belum ada di Master Pegawai:
-                                </div>
-                                <div class="bg-slate-50 border border-slate-200 rounded p-2 max-h-40 overflow-y-auto">
-                                    ${listHtml}
-                                </div>
-                            `;
-                        }
-
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Tersimpan dengan Peringatan',
-                            html: htmlPeringatan,
-                            confirmButtonText: 'Mengerti',
-                            confirmButtonColor: '#ef4444'
-                        });
-                    } else {
-                        Swal.fire('Tersimpan!', `${jumlahRekapBaru} data presensi harian berhasil disimpan ke Google Sheets.`, 'success');
-                    }
-                };
 
                 if (typeof google !== 'undefined' && google.script && google.script.run) {
-                    Swal.fire({
-                        title: 'Menyimpan ke Google Sheets...',
-                        html: `Menyimpan <b>${cleanLogPayload.length}</b> baris log harian ke database.<br><span class="text-xs text-slate-500">Mohon tunggu sekitar 5–10 detik...</span>`,
-                        allowOutsideClick: false,
-                        didOpen: () => { Swal.showLoading(); }
-                    });
-
-                    google.script.run
-                        .withSuccessHandler(function(resLog) {
-                            if (resLog !== "OK") {
-                                Swal.fire('Gagal Simpan Log_Harian', String(resLog), 'error');
-                                return;
-                            }
-                            google.script.run
-                                .withSuccessHandler(function(resRekap) {
-                                    if (resRekap !== "OK") {
-                                        Swal.fire('Gagal Simpan Rekap_Absen', String(resRekap), 'error');
-                                        return;
-                                    }
-                                    tampilkanHasilAkhirUpload();
-                                })
-                                .withFailureHandler(function(err) {
-                                    Swal.fire('Error Server Rekap_Absen', err.message, 'error');
-                                })
-                                .simpanRekapAbsenKeSheet(cleanRekapPayload);
-                        })
-                        .withFailureHandler(function(err) {
-                            Swal.fire('Error Server Log_Harian', err.message, 'error');
-                        })
-                        .simpanLogHarianKeSheet(cleanLogPayload);
-                } else {
-                    tampilkanHasilAkhirUpload();
+                    google.script.run.simpanRekapAbsenKeSheet(dummyAbsensi);
+                    google.script.run.simpanLogHarianKeSheet(dummyLogHarian);
                 }
+
+                renderRekapAbsen(document.getElementById('content-area'));
+
+                if (asnDoubleStatus.length > 0 || asnTidakTerdaftar.length > 0) {
+                    let htmlPeringatan = '';
+
+                    if (asnDoubleStatus.length > 0) {
+                        let listDoubleHtml = asnDoubleStatus.map(x => 
+                            `<div class="border-b border-red-200 py-2 text-left text-xs">
+                                <p class="text-slate-800 leading-relaxed">
+                                    ASN <b class="text-red-700">${x.nama}</b> (NIP: <b class="font-mono">${x.nip}</b>, <b>${x.sekolah}</b>) sudah ada <b class="text-red-700 uppercase">${x.statusAda}</b> di tanggal <b>${x.tanggal}</b>.
+                                </p>
+                            </div>`
+                        ).join('');
+
+                        htmlPeringatan += `
+                            <div class="text-xs text-slate-700 mb-2 text-left">
+                                <b class="text-red-600">PERINGATAN DOUBLE INPUT:</b> Data berikut <b>DITOLAK</b> karena sudah tersimpan di database pada tanggal yang sama:
+                            </div>
+                            <div class="bg-red-50 border border-red-200 rounded p-2.5 max-h-48 overflow-y-auto mb-3">
+                                ${listDoubleHtml}
+                            </div>
+                        `;
+                    }
+
+                    if (asnTidakTerdaftar.length > 0) {
+                        let listHtml = asnTidakTerdaftar.map(x => 
+                            `<div class="border-b border-slate-200 py-1.5 text-left text-xs">
+                                <p class="font-bold text-slate-800">${x.nama}</p>
+                                <p class="text-slate-500 font-mono">NIP: ${x.nip} | ${x.sekolah}</p>
+                            </div>`
+                        ).join('');
+
+                        htmlPeringatan += `
+                            <div class="text-xs text-slate-700 mb-2 text-left">
+                                <b>PERINGATAN NIP TIDAK TERDAFTAR:</b> Terdapat <b>${asnTidakTerdaftar.length} ASN</b> yang tidak dibaca karena belum ada di Master Pegawai:
+                            </div>
+                            <div class="bg-slate-50 border border-slate-200 rounded p-2 max-h-40 overflow-y-auto">
+                                ${listHtml}
+                            </div>
+                        `;
+                    }
+
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Peringatan Unggah Data',
+                        html: htmlPeringatan,
+                        confirmButtonText: 'Mengerti',
+                        confirmButtonColor: '#ef4444'
+                    });
+                } else {
+                    Swal.fire('Berhasil!', 'Log absensi berhasil diunggah & direkap otomatis.', 'success');
+                }
+            }
         } catch (err) {
             Swal.fire('Error', 'Gagal memproses file log absensi: ' + err.message, 'error');
         }
