@@ -1201,8 +1201,8 @@ function periksaBackupOtomatis() {
             reader.onload = function(e) {
                 try {
                     const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, {type: 'array'});
-                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false});
+                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false, dateNF: 'yyyy-mm-dd'});
                     
                     if (jsonData.length > 0) {
                         let count = 0;
