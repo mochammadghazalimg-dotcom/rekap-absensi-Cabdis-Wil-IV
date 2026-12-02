@@ -1568,53 +1568,13 @@ function periksaBackupOtomatis() {
             });
 
             // 3. SINKRONKAN DATABASE GOOGLE SHEETS
-            // Pastikan semua field bersih (string/number murni, bebas objek Date)
-                let cleanLogPayload = dummyLogHarian.map(l => ({
-                    nip: String(l.nip || '').replace(/['\s]/g, ''),
-                    nama: String(l.nama || ''),
-                    sekolah: String(l.sekolah || ''),
-                    yyyy: Number(l.yyyy) || currentYear,
-                    mm: Number(l.mm) || currentMonth,
-                    dd: Number(l.dd) || 1,
-                    hadir: Number(l.hadir) || 0,
-                    terlambatMin: Number(l.terlambatMin) || 0,
-                    cepatPulangMin: Number(l.cepatPulangMin) || 0,
-                    izin: Number(l.izin) || 0,
-                    cuti: Number(l.cuti) || 0,
-                    sakit: Number(l.sakit) || 0,
-                    dinasLuar: Number(l.dinasLuar) || 0
-                }));
-
-                renderRekapAbsen(document.getElementById('content-area'));
-
-                if (typeof google !== 'undefined' && google.script && google.script.run) {
-                    Swal.fire({
-                        title: 'Menyimpan ke Database...',
-                        text: `Mengirim ${cleanLogPayload.length} baris log harian ke Google Sheets...`,
-                        allowOutsideClick: false,
-                        didOpen: () => { Swal.showLoading(); }
-                    });
-
-                    google.script.run
-                        .withSuccessHandler(function(resLog) {
-                            if (resLog !== "OK") {
-                                Swal.fire('Gagal Simpan Log_Harian', String(resLog), 'error');
-                                return;
-                            }
-                            google.script.run
-                                .withSuccessHandler(function(resRekap) {
-                                    Swal.fire('Tersimpan!', `${cleanLogPayload.length} data presensi berhasil disimpan ke Google Sheets.`, 'success');
-                                })
-                                .withFailureHandler(function(err) {
-                                    Swal.fire('Error Simpan Rekap', err.message, 'error');
-                                })
-                                .simpanRekapAbsenKeSheet(dummyAbsensi);
-                        })
-                        .withFailureHandler(function(err) {
-                            Swal.fire('Error Simpan Log', err.message, 'error');
-                        })
-                        .simpanLogHarianKeSheet(cleanLogPayload);
-                }
+            sinkronkanMasterKeAbsensi();
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run.simpanDataPegawaiKeSheet(dummyPegawai);
+                google.script.run.simpanLogHarianKeSheet(dummyLogHarian);
+                google.script.run.simpanRekapAbsenKeSheet(dummyAbsensi);
+            }
+            renderDataPegawai(document.getElementById('content-area'));
             
             Swal.fire({
                 icon: 'success',
@@ -2396,27 +2356,78 @@ function periksaBackupOtomatis() {
                 });
 
                 sinkronkanMasterKeAbsensi();
+                renderRekapAbsen(document.getElementById('content-area'));
+
+                let jumlahRekapBaru = Object.keys(riwayatHarian).length;
+
+                // Bersihkan payload menjadi tipe primitif murni (bebas objek Date/undefined)
+                let cleanLogPayload = dummyLogHarian.map(l => ({
+                    nip: String(l.nip || '').replace(/['\s]/g, ''),
+                    nama: String(l.nama || ''),
+                    sekolah: String(l.sekolah || ''),
+                    yyyy: Number(l.yyyy) || currentYear,
+                    mm: Number(l.mm) || currentMonth,
+                    dd: Number(l.dd) || 1,
+                    hadir: Number(l.hadir) || 0,
+                    terlambatMin: Number(l.terlambatMin) || 0,
+                    cepatPulangMin: Number(l.cepatPulangMin) || 0,
+                    izin: Number(l.izin) || 0,
+                    cuti: Number(l.cuti) || 0,
+                    sakit: Number(l.sakit) || 0,
+                    dinasLuar: Number(l.dinasLuar) || 0
+                }));
+
+                let cleanRekapPayload = dummyAbsensi.map(a => ({
+                    nip: String(a.nip || '').replace(/['\s]/g, ''),
+                    nama: String(a.nama || ''),
+                    sekolah: String(a.sekolah || ''),
+                    hariKerja: Number(a.hariKerja) || 0,
+                    hadir: Number(a.hadir) || 0,
+                    terlambatMin: Number(a.terlambatMin) || 0,
+                    cepatPulangMin: Number(a.cepatPulangMin) || 0,
+                    izin: Number(a.izin) || 0,
+                    cuti: Number(a.cuti) || 0,
+                    sakit: Number(a.sakit) || 0,
+                    dinasLuar: Number(a.dinasLuar) || 0,
+                    tanpaKet: Number(a.tanpaKet) || 0
+                }));
 
                 if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    Swal.fire({
+                        title: 'Menyimpan ke Google Sheets...',
+                        html: `Data terbaca dari file: <b>${jumlahRekapBaru}</b> pegawai.<br>Menyimpan <b>${cleanLogPayload.length}</b> baris ke sheet <b>Log_Harian</b>...`,
+                        allowOutsideClick: false,
+                        didOpen: () => { Swal.showLoading(); }
+                    });
+
                     google.script.run
-                        .withSuccessHandler(function(res) {
-                            if (res !== "OK") {
-                                Swal.fire('Gagal Simpan Log_Harian', String(res), 'error');
+                        .withSuccessHandler(function(resLog) {
+                            if (resLog !== "OK") {
+                                Swal.fire('Gagal Simpan Log_Harian', String(resLog), 'error');
+                                return;
                             }
+                            google.script.run
+                                .withSuccessHandler(function(resRekap) {
+                                    if (resRekap !== "OK") {
+                                        Swal.fire('Gagal Simpan Rekap_Absen', String(resRekap), 'error');
+                                        return;
+                                    }
+                                    if (asnDoubleStatus.length > 0 || asnTidakTerdaftar.length > 0) {
+                                        tampilkanPeringatanUpload(asnDoubleStatus, asnTidakTerdaftar, jumlahRekapBaru);
+                                    } else {
+                                        Swal.fire('Tersimpan!', `${jumlahRekapBaru} data presensi harian berhasil disimpan ke Google Sheets.`, 'success');
+                                    }
+                                })
+                                .withFailureHandler(function(err) {
+                                    Swal.fire('Error Server Rekap_Absen', err.message, 'error');
+                                })
+                                .simpanRekapAbsenKeSheet(cleanRekapPayload);
                         })
                         .withFailureHandler(function(err) {
                             Swal.fire('Error Server Log_Harian', err.message, 'error');
                         })
-                        .simpanLogHarianKeSheet(dummyLogHarian);
-
-                    google.script.run
-                        .withFailureHandler(function(err) {
-                            Swal.fire('Error Server Rekap_Absen', err.message, 'error');
-                        })
-                        .simpanRekapAbsenKeSheet(dummyAbsensi);
+                        .simpanLogHarianKeSheet(cleanLogPayload);
                 }
-
-                renderRekapAbsen(document.getElementById('content-area'));
 
                 if (asnDoubleStatus.length > 0 || asnTidakTerdaftar.length > 0) {
                     let htmlPeringatan = '';
