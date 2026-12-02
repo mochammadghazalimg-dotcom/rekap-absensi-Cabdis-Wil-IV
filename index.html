@@ -1200,8 +1200,8 @@ function periksaBackupOtomatis() {
             reader.onload = function(e) {
                 try {
                     const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, {type: 'array'});
-                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false});
+                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false, dateNF: 'yyyy-mm-dd'});
                     
                     if (jsonData.length > 0) {
                         let count = 0;
@@ -2061,6 +2061,10 @@ function periksaBackupOtomatis() {
 
                 if (parts[0].length === 4) {
                     yyyy = p1; mm = p2; dd = p3;
+                } else if (dateStr.includes('-') && parts[2].length === 2) {
+                    // Format default SheetJS untuk sel tanggal Excel (mm-dd-yy)
+                    mm = p1; dd = p2;
+                    yyyy = p3 < 100 ? p3 + 2000 : p3;
                 } else {
                     // Format Indonesia DD/MM/YYYY (seperti 20/11/2026)
                     if (p1 > 12) {
