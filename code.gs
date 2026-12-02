@@ -31,9 +31,6 @@ function ambilSemuaDataFromSheet() {
       }
     }
 
-    // Sinkronkan Rekap_Absen dari Log_Harian terlebih dahulu agar selalu akurat
-    sinkronkanLogHarianKeRekapAbsen();
-
     let sheetRekap = ss.getSheetByName('Rekap_Absen') || ss.getSheetByName('Rekap Absensi');
     let dataAbsensi = [];
     if (sheetRekap) {
