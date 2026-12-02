@@ -510,26 +510,38 @@ function periksaBackupOtomatis() {
             let maxDayLimit = isCurrentMonth ? todayDate : null;
             let hkOtomatis = hitungHariKerjaBulanIni(tahun, bulan, maxDayLimit);
 
+            // Indexing Log_Harian & Rekap_Absen 1 kali jalan (dari 78 juta iterasi -> 35 ribu iterasi)
+            let logMapBulanIni = {};
+            for (let i = 0; i < dummyLogHarian.length; i++) {
+                let l = dummyLogHarian[i];
+                let lYear = parseInt(l.yyyy);
+                if (lYear < 100) lYear += 2000;
+                if (parseInt(l.mm) === bulan && lYear === tahun) {
+                    let logNipClean = String(l.nip || '').replace(/['\s]/g, '');
+                    if (!logMapBulanIni[logNipClean]) logMapBulanIni[logNipClean] = {};
+                    logMapBulanIni[logNipClean][parseInt(l.dd)] = l;
+                }
+            }
+
+            let absenMap = {};
+            for (let i = 0; i < dummyAbsensi.length; i++) {
+                let a = dummyAbsensi[i];
+                absenMap[String(a.nip || '').replace(/['\s]/g, '')] = a;
+            }
+
+            let sekolahLookup = dummySekolah.map(s => ({ id: s.id, nama: s.nama, upper: s.nama.toUpperCase() }));
+
             let absensiDashboard = [];
             let listPegawaiBaseline = dummyPegawai.length > 0 ? dummyPegawai : dummyAbsensi;
 
             listPegawaiBaseline.forEach(p => {
                 let pNipClean = String(p.nip || '').replace(/['\s]/g, '');
-                
-                let logsBulanIni = dummyLogHarian.filter(l => {
-                    let logNipClean = String(l.nip || '').replace(/['\s]/g, '');
-                    let lYear = (parseInt(l.yyyy) < 100 ? parseInt(l.yyyy) + 2000 : parseInt(l.yyyy));
-                    return logNipClean === pNipClean && parseInt(l.mm) === bulan && lYear === tahun;
-                });
+                let logUnikDash = logMapBulanIni[pNipClean];
 
                 let totHadir = 0, totTelat = 0, totCepat = 0;
                 let totIzin = 0, totCuti = 0, totSakit = 0, totDL = 0;
 
-                if (logsBulanIni.length > 0) {
-                    let logUnikDash = {};
-                    logsBulanIni.forEach(log => {
-                        logUnikDash[parseInt(log.dd)] = log;
-                    });
+                if (logUnikDash) {
                     Object.values(logUnikDash).forEach(log => {
                         totHadir += (parseInt(log.hadir) || 0);
                         totTelat += (parseInt(log.terlambatMin) || 0);
@@ -539,9 +551,8 @@ function periksaBackupOtomatis() {
                         totSakit += (parseInt(log.sakit) || 0);
                         totDL += (parseInt(log.dinasLuar) || 0);
                     });
-                }
                 } else {
-                    let matchAbsen = dummyAbsensi.find(a => String(a.nip || '').replace(/['\s]/g, '') === pNipClean);
+                    let matchAbsen = absenMap[pNipClean];
                     if (matchAbsen) {
                         totHadir = parseInt(matchAbsen.hadir) || 0;
                         totTelat = parseInt(matchAbsen.terlambatMin) || 0;
@@ -1801,7 +1812,7 @@ function periksaBackupOtomatis() {
             return total;
         }
 
-        function ambilDataRekapTerfilter(filterTglVal, filterBlnVal, filterThnVal) {
+        function ambilDataRekapTerfilter(filterTglVal, filterBlnVal, filterThnVal, filterSekolahVal = "ALL") {
             let isHarian = (filterTglVal !== "ALL");
             let now = new Date();
             let isBulanBerjalan = (filterBlnVal === (now.getMonth() + 1) && filterThnVal === now.getFullYear());
@@ -1811,17 +1822,38 @@ function periksaBackupOtomatis() {
             let semuaMutasi = JSON.parse(localStorage.getItem('cabdin_riwayat_mutasi') || '[]');
             let hasil = [];
 
+            // Indexing Log_Harian berdasarkan NIP (1 kali jalan, bukan 2.407 kali)
+            let logByNip = {};
+            for (let i = 0; i < dummyLogHarian.length; i++) {
+                let l = dummyLogHarian[i];
+                let nipClean = String(l.nip || '').replace(/['\s]/g, '');
+                if (!logByNip[nipClean]) logByNip[nipClean] = [];
+                logByNip[nipClean].push(l);
+            }
+
+            let targetSekolahUpper = "";
+            if (filterSekolahVal !== "ALL") {
+                let sObj = dummySekolah.find(s => String(s.id) === String(filterSekolahVal));
+                targetSekolahUpper = sObj ? sObj.nama.toUpperCase() : "";
+            }
+
             // HANYA PROSES ASN YANG MASIH TERDAFTAR DI MASTER DATA PEGAWAI (Data_Pegawai)
             dummyPegawai.forEach(peg => {
                 let pegNipClean = String(peg.nip || '').replace(/['\s]/g, '');
                 let sekolahSekarang = String(peg.sekolah || '').trim();
+                let logsPegawai = logByNip[pegNipClean] || [];
+
+                // Skip lebih awal jika filter sekolah aktif dan ASN tidak terkait dengan sekolah tersebut
+                if (targetSekolahUpper) {
+                    let matchMaster = sekolahSekarang.toUpperCase().includes(targetSekolahUpper);
+                    let matchLog = logsPegawai.some(l => (l.sekolah || '').toUpperCase().includes(targetSekolahUpper));
+                    if (!matchMaster && !matchLog) return;
+                }
 
                 // Ambil riwayat mutasi dari memori lokal & deteksi otomatis dari Log_Harian jika berbeda sekolah
                 let riwayat = semuaMutasi
                     .filter(m => String(m.nip).replace(/['\s]/g, '') === pegNipClean)
                     .map(m => ({ ...m }));
-
-                let logsPegawai = dummyLogHarian.filter(l => String(l.nip || '').replace(/['\s]/g, '') === pegNipClean);
                 let logSekolahLama = logsPegawai.find(l => l.sekolah && l.sekolah !== '-' && l.sekolah.trim().toUpperCase() !== sekolahSekarang.toUpperCase());
 
                 if (logSekolahLama && !riwayat.some(r => r.sekolahLama.toUpperCase() === logSekolahLama.sekolah.trim().toUpperCase())) {
@@ -1945,8 +1977,6 @@ function periksaBackupOtomatis() {
         }
 
         function terapkanFilterAbsen() {
-            sinkronkanMasterKeAbsensi();
-
             const filterSekolahVal = document.getElementById('filterSekolah') ? document.getElementById('filterSekolah').value : "ALL";
             const filterTglVal = document.getElementById('filterTanggalAbsen') ? document.getElementById('filterTanggalAbsen').value : "ALL";
             const filterBlnVal = document.getElementById('filterBulanAbsen') ? parseInt(document.getElementById('filterBulanAbsen').value) : (new Date().getMonth() + 1);
@@ -1976,7 +2006,7 @@ function periksaBackupOtomatis() {
             let limitHari = isBulanBerjalan ? now.getDate() : null;
 
             let hkOtomatis = isHarian ? 1 : hitungHariKerjaBulanIni(filterThnVal, filterBlnVal, limitHari);
-            let dataTampil = ambilDataRekapTerfilter(filterTglVal, filterBlnVal, filterThnVal);
+            let dataTampil = ambilDataRekapTerfilter(filterTglVal, filterBlnVal, filterThnVal, filterSekolahVal);
 
             if (filterSekolahVal !== "ALL") {
                 let sekolahObj = dummySekolah.find(s => String(s.id) === String(filterSekolahVal));
