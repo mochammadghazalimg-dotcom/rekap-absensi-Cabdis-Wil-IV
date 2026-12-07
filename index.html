@@ -2046,12 +2046,22 @@ function periksaBackupOtomatis() {
         }
 
         function parseTanggalLog(tanggalInput) {
-            let yyyy = new Date().getFullYear();
-            let mm = new Date().getMonth() + 1;
+            let now = new Date();
+            let curMonth = now.getMonth() + 1;
+            let yyyy = now.getFullYear();
+            let mm = curMonth;
             let dd = 1;
 
             if (!tanggalInput) return { yyyy, mm, dd };
             let str = String(tanggalInput).trim();
+
+            // 1. Jika Excel mengirim angka serial 5 digit (misal: 46357)
+            if (/^\d{5}(\.\d+)?$/.test(str)) {
+                let excelEpoch = new Date(Date.UTC(1899, 11, 30));
+                let dt = new Date(excelEpoch.getTime() + Math.floor(parseFloat(str)) * 86400000);
+                return { yyyy: dt.getUTCFullYear(), mm: dt.getUTCMonth() + 1, dd: dt.getUTCDate() };
+            }
+
             let dateStr = str.split(' ')[0];
             let parts = dateStr.split(/[-/.,]/);
 
@@ -2063,16 +2073,18 @@ function periksaBackupOtomatis() {
                 if (parts[0].length === 4) {
                     yyyy = p1; mm = p2; dd = p3;
                 } else {
-                    // Format Indonesia DD/MM/YYYY (seperti 20/11/2026)
                     if (p1 > 12) {
                         dd = p1; mm = p2;
                     } else if (p2 > 12) {
+                        mm = p1; dd = p2;
+                    } else if (p1 === curMonth && p2 !== curMonth) {
+                        // Tangkap format keluaran XLSX US (MM/DD/YY) seperti 12/1/26 -> Bulan 12, Tgl 1
                         mm = p1; dd = p2;
                     } else {
                         dd = p1; mm = p2;
                     }
                     yyyy = p3 < 100 ? p3 + 2000 : p3;
-                }
+              }
             }
             return { yyyy, mm, dd };
         }
