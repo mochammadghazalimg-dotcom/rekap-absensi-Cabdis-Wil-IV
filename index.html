@@ -2337,17 +2337,6 @@ function periksaBackupOtomatis() {
                             cptPulangBaru = sudahAdaPulangDB ? (parseInt(existingLog.cepatPulangMin) || 0) : 225;
                         }
                     }
-                        
-                        if (record.pulang !== null) {
-                            let [jamP, mntP] = record.pulang.split(':').map(Number);
-                            let totalPulangMnt = (jamP * 60) + mntP;
-                            let batasPulangMnt = (15 * 60) + 30;
-                            cptPulangBaru = totalPulangMnt < batasPulangMnt ? batasPulangMnt - totalPulangMnt : 0;
-                        } else { 
-                            // Lupa absen pulang (hanya ada absen masuk) -> potongan 225 menit
-                            cptPulangBaru = 225; 
-                        }
-                    }
 
                     let tglObj = parseTanggalLog(record.tanggal);
                     let yyyy = tglObj.yyyy; let mm = tglObj.mm; let dd = tglObj.dd;
@@ -2769,9 +2758,18 @@ function renderEditAbsensi(container) {
     let currentBulan = now.getMonth() + 1;
     let currentTahun = now.getFullYear();
 
-    let optionsSekolah = `<option value="">-- Wajib Pilih Sekolah --</option>` + 
+    let optionsSekolah = `<option value="ALL">Semua Sekolah</option>` + 
         dummySekolah.map(s => `<option value="${s.id}">${s.nama}</option>`).join('');
-    let tglDefault = `${currentTahun}-${String(currentBulan).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    let optionTanggal = `<option value="">-- Pilih Tanggal --</option>`;
+    for(let d = 1; d <= 31; d++) {
+        optionTanggal += `<option value="${d}">Tanggal ${d}</option>`;
+    }
+
+    let namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    let optionBulan = namaBulan.map((b, idx) => `<option value="${idx + 1}" ${(idx + 1) === currentBulan ? 'selected' : ''}>${b}</option>`).join('');
+    let tahunList = [2024, 2025, 2026, 2027, 2028, 2029, 2030];
+    let optionTahun = tahunList.map(t => `<option value="${t}" ${t === currentTahun ? 'selected' : ''}>${t}</option>`).join('');
 
     container.innerHTML = `
         <div class="glass-card p-6 mb-6 border-l-4 border-red-500 bg-red-50 shadow-sm">
@@ -3076,13 +3074,9 @@ function renderHapusPresensi(container) {
     let currentBulan = now.getMonth() + 1;
     let currentTahun = now.getFullYear();
 
-    let optionsSekolah = `<option value="ALL">Semua Sekolah</option>` + 
+    let optionsSekolah = `<option value="">-- Wajib Pilih Sekolah --</option>` + 
         dummySekolah.map(s => `<option value="${s.id}">${s.nama}</option>`).join('');
-
-    let optionTanggal = `<option value="ALL">Semua Tanggal (Satu Bulan Full)</option>`;
-    for(let d = 1; d <= 31; d++) {
-        optionTanggal += `<option value="${d}">Tanggal ${d}</option>`;
-    }
+    let tglDefault = `${currentTahun}-${String(currentBulan).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
     let namaBulan = [
         "Januari", "Februari", "Maret", "April", "Mei", "Juni", 
@@ -3179,10 +3173,6 @@ function cariDataUntukHapus(page = 1) {
             </div>`;
         return;
     }
-
-    let filterLabel = tglVal === "ALL" 
-        ? `Seluruh Bulan ${namaBulanArr[blnVal - 1]} ${thnVal}` 
-        : `Tanggal ${tglVal} ${namaBulanArr[blnVal - 1]} ${thnVal}`;
 
     // Pengaturan Pagination 50 Data per Halaman
     let limit = 50;
@@ -3390,79 +3380,6 @@ function prosesHapusPresensi(tglMulai, tglAkhir, idSekolah, nipInput, periodeTek
     }
 }
 
-function prosesHapusPresensi(tglVal, blnVal, thnVal, idSekolah, periodeTeks) {
-    // 1. Hapus dari dummyLogHarian
-    dummyLogHarian = dummyLogHarian.filter(l => {
-        let matchSekolah = (idSekolah === "ALL" || String(l.sekolahId) === String(idSekolah));
-        let matchTgl = (tglVal === "ALL" || parseInt(l.dd) === parseInt(tglVal));
-        let matchBln = (parseInt(l.mm) === parseInt(blnVal));
-        let matchThn = (parseInt(l.yyyy) === parseInt(thnVal));
-        return !(matchSekolah && matchTgl && matchBln && matchThn);
-    });
-
-    // 2. Kalkulasi ulang rekap absensi dummyAbsensi
-    sinkronkanMasterKeAbsensi();
-
-    // 3. Simpan / Sinkronkan ke Google Sheets Database Backend
-    if (typeof google !== 'undefined' && google.script && google.script.run) {
-        google.script.run.simpanLogHarianKeSheet(dummyLogHarian);
-        google.script.run.simpanRekapAbsenKeSheet(dummyAbsensi);
-    }
-
-    // 4. Pop-up Notifikasi Sukses dengan Animasi Bergerak
-    Swal.fire({
-        html: `
-            <style>
-                @keyframes popCheckAnim {
-                    0% { transform: scale(0) rotate(-20deg); opacity: 0; }
-                    60% { transform: scale(1.2) rotate(10deg); opacity: 1; }
-                    80% { transform: scale(0.95) rotate(-5deg); }
-                    100% { transform: scale(1) rotate(0deg); opacity: 1; }
-                }
-                @keyframes ringSuccessGlow {
-                    0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
-                    50% { box-shadow: 0 0 0 14px rgba(16, 185, 129, 0); }
-                }
-                .success-popup-wrapper {
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    padding: 8px 4px;
-                }
-                .success-badge-animated {
-                    animation: popCheckAnim 0.65s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards, ringSuccessGlow 2.2s infinite;
-                    width: 70px;
-                    height: 70px;
-                    background: linear-gradient(135deg, #10b981 0%, #047857 100%);
-                    border-radius: 50%;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    color: #ffffff;
-                    font-size: 32px;
-                    margin-bottom: 14px;
-                }
-            </style>
-            <div class="success-popup-wrapper">
-                <div class="success-badge-animated">
-                    <i class="fa-solid fa-check"></i>
-                </div>
-                <h3 style="font-size: 19px; font-weight: 800; color: #065f46; margin-bottom: 6px;">BERHASIL DIHAPUS!</h3>
-                <p style="font-size: 13px; color: #475569; margin: 0; line-height: 1.5;">
-                    Seluruh data presensi untuk <b>${periodeTeks}</b> telah resmi dihapus dari sistem & database Google Sheets.
-                </p>
-            </div>
-        `,
-        showConfirmButton: true,
-        confirmButtonColor: '#10b981',
-        confirmButtonText: 'Selesai',
-        customClass: {
-            popup: 'rounded-2xl p-6 shadow-2xl border border-emerald-100'
-        }
-    }).then(() => {
-        renderHapusPresensi(document.getElementById('content-area'));
-    });
-}
 function downloadExcelAbsenPerSekolah() {
     const filterSekolahVal = document.getElementById('filterSekolah') ? document.getElementById('filterSekolah').value : "ALL";
     
