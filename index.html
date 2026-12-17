@@ -539,8 +539,15 @@ function periksaBackupOtomatis() {
                 let pNipClean = String(p.nip || '').replace(/['\s]/g, '');
                 let logUnikDash = logMapBulanIni[pNipClean];
 
+                const toMenit = (jamStr) => {
+                    if (!jamStr || !String(jamStr).includes(':')) return null;
+                    let [h, m] = String(jamStr).split(':').map(Number);
+                    return (isNaN(h) || isNaN(m)) ? null : (h * 60) + m;
+                };
+
                 let totHadir = 0, totTelat = 0, totCepat = 0;
                 let totIzin = 0, totCuti = 0, totSakit = 0, totDL = 0;
+                let sumDatang = 0, cntDatang = 0, sumPulang = 0, cntPulang = 0;
 
                 if (logUnikDash) {
                     Object.values(logUnikDash).forEach(log => {
@@ -551,6 +558,11 @@ function periksaBackupOtomatis() {
                         totCuti += (parseInt(log.cuti) || 0);
                         totSakit += (parseInt(log.sakit) || 0);
                         totDL += (parseInt(log.dinasLuar) || 0);
+
+                        let mDatang = toMenit(log.jamDatang);
+                        if (mDatang !== null) { sumDatang += mDatang; cntDatang++; }
+                        let mPulang = toMenit(log.jamPulang);
+                        if (mPulang !== null) { sumPulang += mPulang; cntPulang++; }
                     });
                 } else {
                     let matchAbsen = absenMap[pNipClean];
@@ -564,6 +576,8 @@ function periksaBackupOtomatis() {
                         totDL = parseInt(matchAbsen.dinasLuar) || 0;
                     }
                 }
+                let avgDatang = cntDatang > 0 ? (sumDatang / cntDatang) : 9999;
+                let avgPulang = cntPulang > 0 ? (sumPulang / cntPulang) : -1;
 
                 let totalTercatat = totHadir + totIzin + totCuti + totSakit + totDL;
                 let tk = hkOtomatis - totalTercatat;
@@ -582,7 +596,9 @@ function periksaBackupOtomatis() {
                     cepatPulangMin: totCepat,
                     izinSakit: totIzin,
                     hariKerja: hkOtomatis,
-                    tanpaKet: tk
+                    tanpaKet: tk,
+                    avgDatang: avgDatang,
+                    avgPulang: avgPulang
                 });
             });
 
@@ -679,7 +695,9 @@ function periksaBackupOtomatis() {
                 if (tkA !== tkB) return tkA - tkB;
                 if (iA !== iB) return iA - iB;
                 if (tA !== tB) return tA - tB;
-                return cA - cB;
+                if (cA !== cB) return cA - cB;
+                if (a.avgDatang !== b.avgDatang) return a.avgDatang - b.avgDatang;
+                return b.avgPulang - a.avgPulang;
             }).slice(0, 5);
 
             return { totalPegawai, totalSekolah, totTerlambatMin, totCepatPulangMin, totIzinSakit, totTanpaKet, top5ASN, top5AlpaSekolah, top5TerlambatSekolah, top5CepatPulangSekolah, best5AlpaSekolah, best5TerlambatSekolah, best5CepatPulangSekolah, schoolStats };
@@ -2365,7 +2383,9 @@ function periksaBackupOtomatis() {
                         nip: record.nip, nama: record.nama, sekolah: namaSekolahFinal, sekolahId: idSekolahVal,
                         tanggalStr: record.tanggal, yyyy: yyyy, mm: mm, dd: dd,
                         hadir: hadirBaru, terlambatMin: terlambatBaru, cepatPulangMin: cptPulangBaru,
-                        izin: record.izin || 0, cuti: record.cuti || 0, sakit: record.sakit || 0, dinasLuar: record.dinasLuar || 0
+                        izin: record.izin || 0, cuti: record.cuti || 0, sakit: record.sakit || 0, dinasLuar: record.dinasLuar || 0,
+                        jamDatang: record.datang || '',
+                        jamPulang: record.pulang || ''
                     };
 
                     if (existingIndex !== -1) {
@@ -3576,4 +3596,3 @@ function prosesSimpanEditAbsen(nip, tanggalStr, dataEdit) {
     </script>
 </body>
 </html>
-
