@@ -3274,7 +3274,7 @@ function cariDataUntukHapus(page = 1) {
                 <p class="text-xs text-red-600 font-bold uppercase tracking-wider">Target Penghapusan Data Log</p>
                 <h4 class="text-base font-extrabold text-slate-800 mt-0.5">${filterLabel} (${totalData} Record Log)</h4>
             </div>
-            <button onclick="konfirmasiHapusPresensi('${tglVal}', '${blnVal}', '${thnVal}', '${idSekolah}', ${totalData})" class="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold shadow-lg flex items-center gap-2 transition-all">
+            <button onclick="konfirmasiHapusPresensi('${tglMulai}', '${tglAkhir}', '${idSekolah}', '${nipInput}', ${totalData})" class="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold shadow-lg flex items-center gap-2 transition-all">
                 <i class="fa-solid fa-trash-arrow-up"></i> HAPUS SEKARANG
             </button>
         </div>
@@ -3307,90 +3307,87 @@ function cariDataUntukHapus(page = 1) {
 // ----------------------------------------------------------
 // POP-UP PERINGATAN (DESAIN 3D DAN IKON BERGERAK ANIMASI)
 // ----------------------------------------------------------
-function konfirmasiHapusPresensi(tglVal, blnVal, thnVal, idSekolah, totalRecord) {
-    let namaBulanArr = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-    let periodeTeks = tglVal === "ALL" 
-        ? `Bulan ${namaBulanArr[blnVal - 1]} ${thnVal}` 
-        : `Tanggal ${tglVal} ${namaBulanArr[blnVal - 1]} ${thnVal}`;
+function konfirmasiHapusPresensi(tglMulai, tglAkhir, idSekolah, nipInput, totalRecord) {
+    let periodeTeks = `${tglMulai} s.d. ${tglAkhir}` + (nipInput ? ` (NIP: ${nipInput})` : '');
 
     Swal.fire({
+        title: 'YAKIN HAPUS DATA PRESENSI?',
         html: `
-            <style>
-                @keyframes floatTrash3D {
-                    0% { transform: translateY(0) rotate(0deg) scale(0.95); }
-                    50% { transform: translateY(-10px) rotate(-6deg) scale(1.05); }
-                    100% { transform: translateY(0) rotate(0deg) scale(0.95); }
-                }
-                @keyframes pulseWarningRing {
-                    0%, 100% { filter: drop-shadow(0 6px 14px rgba(220, 38, 38, 0.4)); }
-                    50% { filter: drop-shadow(0 12px 24px rgba(220, 38, 38, 0.75)); }
-                }
-                .warning-trash-container {
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    padding: 6px 2px;
-                }
-                .trash-badge-3d {
-                    animation: floatTrash3D 2s infinite ease-in-out, pulseWarningRing 2s infinite ease-in-out;
-                    width: 76px;
-                    height: 76px;
-                    background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
-                    border-radius: 50%;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    color: #ffffff;
-                    font-size: 34px;
-                    margin-bottom: 14px;
-                    border: 3px solid #fca5a5;
-                }
-                .danger-tag {
-                    background: #fee2e2;
-                    color: #991b1b;
-                    font-weight: 900;
-                    font-size: 11px;
-                    letter-spacing: 2px;
-                    padding: 4px 14px;
-                    border-radius: 30px;
-                    border: 1px solid #fca5a5;
-                    margin-bottom: 12px;
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 6px;
-                }
-            </style>
-            
-            <div class="warning-trash-container">
-                <div class="trash-badge-3d">
-                    <i class="fa-solid fa-trash-can-arrow-up"></i>
-                </div>
-                <div class="danger-tag">
-                    <i class="fa-solid fa-triangle-exclamation"></i> MENGHAPUS LOG PRESENSI
-                </div>
-                <h3 style="font-size: 18px; font-weight: 800; color: #0f172a; margin-bottom: 10px;">YAKIN HAPUS DATA PRESENSI?</h3>
-                <p style="font-size: 13px; color: #475569; line-height: 1.6; margin: 0 4px;">
-                    Anda akan menghapus sebanyak <b style="color: #dc2626; font-size: 14px;">${totalRecord} Data Log</b> pada:<br>
-                    <b style="color: #1e3a8a; font-size: 14px; font-weight: 800;">${periodeTeks}</b><br><br>
-                    <span style="font-size: 11px; color: #991b1b; background: #fff1f2; padding: 6px 10px; border-radius: 8px; border: 1px solid #fecdd3; display: block;">
-                        Tindakan ini akan menghapus log harian & memperbarui rekap bulanan di Google Sheets secara permanen.
-                    </span>
-                </p>
-            </div>
+            <p class="text-xs text-slate-600 mb-3">
+                Anda akan menghapus <b class="text-red-600">${totalRecord} Data Log</b> pada periode <b>${periodeTeks}</b>.<br>
+                Silakan isi <b>alasan penghapusan</b> di bawah ini:
+            </p>
+            <textarea id="alasanHapusLog" rows="3" class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:outline-red-500" placeholder="Contoh: Salah unggah file log tanggal tersebut / revisi surat keterangan..."></textarea>
         `,
+        icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#dc2626',
         cancelButtonColor: '#64748b',
-        confirmButtonText: '<i class="fa-solid fa-check mr-1"></i> YA, HAPUS PERMANEN',
+        confirmButtonText: 'OK, Hapus Sekarang',
         cancelButtonText: 'Batal',
-        customClass: {
-            popup: 'rounded-2xl p-6 shadow-2xl border border-slate-100'
+        preConfirm: () => {
+            const alasan = (document.getElementById('alasanHapusLog')?.value || '').trim();
+            if (!alasan) {
+                Swal.showValidationMessage('Alasan penghapusan wajib diisi!');
+                return false;
+            }
+            return alasan;
         }
     }).then((result) => {
         if (result.isConfirmed) {
-            prosesHapusPresensi(tglVal, blnVal, thnVal, idSekolah, periodeTeks);
+            prosesHapusPresensi(tglMulai, tglAkhir, idSekolah, nipInput, periodeTeks, result.value);
         }
+        // Jika klik Batal, tidak ada proses yang dijalankan
     });
+}
+
+function prosesHapusPresensi(tglMulai, tglAkhir, idSekolah, nipInput, periodeTeks, alasanHapus) {
+    try {
+        let sekolahObj = dummySekolah.find(s => String(s.id) === String(idSekolah));
+        let nmSekolahCari = sekolahObj ? sekolahObj.nama.toUpperCase() : "";
+        let dMulai = new Date(tglMulai + 'T00:00:00');
+        let dAkhir = new Date(tglAkhir + 'T23:59:59');
+
+        let jumlahSebelum = dummyLogHarian.length;
+        dummyLogHarian = dummyLogHarian.filter(l => {
+            let matchSekolah = (String(l.sekolahId) === String(idSekolah) || String(l.sekolah || '').toUpperCase().includes(nmSekolahCari));
+            let cleanNipLog = String(l.nip || '').replace(/['\s]/g, '');
+            let matchNip = (!nipInput || cleanNipLog === nipInput);
+            let lYear = parseInt(l.yyyy) < 100 ? parseInt(l.yyyy) + 2000 : parseInt(l.yyyy);
+            let logDate = new Date(lYear, parseInt(l.mm) - 1, parseInt(l.dd));
+            return !(matchSekolah && matchNip && logDate >= dMulai && logDate <= dAkhir);
+        });
+
+        let jumlahTerhapus = jumlahSebelum - dummyLogHarian.length;
+        if (jumlahTerhapus === 0) {
+            Swal.fire('GAGAL', 'Tidak ada data log yang cocok untuk dihapus.', 'error');
+            return;
+        }
+
+        sinkronkanMasterKeAbsensi();
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(() => {
+                    google.script.run.simpanRekapAbsenKeSheet(dummyAbsensi);
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'SUKSES!',
+                        html: `<b>${jumlahTerhapus} data log</b> pada ${periodeTeks} berhasil dihapus.<br><span class="text-xs text-slate-500">Alasan: ${alasanHapus}</span>`,
+                        confirmButtonColor: '#10b981'
+                    }).then(() => renderHapusPresensi(document.getElementById('content-area')));
+                })
+                .withFailureHandler((err) => {
+                    Swal.fire('GAGAL', 'Gagal menghapus data di Google Sheets: ' + err.message, 'error');
+                })
+                .simpanLogHarianKeSheet(dummyLogHarian);
+        } else {
+            Swal.fire('SUKSES!', `${jumlahTerhapus} data log berhasil dihapus.\nAlasan: ${alasanHapus}`, 'success')
+                .then(() => renderHapusPresensi(document.getElementById('content-area')));
+        }
+    } catch (err) {
+        Swal.fire('GAGAL', 'Terjadi kesalahan saat menghapus: ' + err.message, 'error');
+    }
 }
 
 function prosesHapusPresensi(tglVal, blnVal, thnVal, idSekolah, periodeTeks) {
