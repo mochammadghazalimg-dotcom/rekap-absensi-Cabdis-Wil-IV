@@ -1826,7 +1826,7 @@ function periksaBackupOtomatis() {
                 for (let i = 0; i < dummyLogHarian.length; i++) {
                     let l = dummyLogHarian[i];
                     let lYear = parseInt(l.yyyy) < 100 ? parseInt(l.yyyy) + 2000 : parseInt(l.yyyy);
-                    if (lYear === filterThnVal && parseInt(l.mm) === filterBlnVal) {
+                    if (lYear === filterThnVal && parseInt(l.mm) === filterBlnVal && (parseInt(l.hadir) || 0) > 0) {
                         let d = parseInt(l.dd) || 0;
                         if (d > maxTglTerunggah) maxTglTerunggah = d;
                     }
@@ -3576,3 +3576,4 @@ function prosesSimpanEditAbsen(nip, tanggalStr, dataEdit) {
     </script>
 </body>
 </html>
+
