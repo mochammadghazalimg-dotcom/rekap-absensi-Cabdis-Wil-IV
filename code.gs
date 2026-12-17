@@ -99,7 +99,9 @@ function ambilSemuaDataFromSheet() {
             izin: parseInt(row[9]) || 0,
             cuti: parseInt(row[10]) || 0,
             sakit: parseInt(row[11]) || 0,
-            dinasLuar: parseInt(row[12]) || 0
+            dinasLuar: parseInt(row[12]) || 0,
+            jamDatang: String(row[13] || '').trim(),
+            jamPulang: String(row[14] || '').trim()
           };
         });
       }
@@ -345,7 +347,7 @@ function simpanLogHarianKeSheet(listLog) {
     let sheet = ss.getSheetByName('Log_Harian') || ss.insertSheet('Log_Harian');
     sheet.clearContents();
     
-    let rows = [['NIP', 'Nama_Pegawai', 'Sekolah', 'Tahun', 'Bulan', 'Hari', 'Hadir', 'Keterlambatan', 'Cepat_Pulang', 'Izin', 'Cuti', 'Sakit', 'Dinas_Luar']];
+    let rows = [['NIP', 'Nama_Pegawai', 'Sekolah', 'Tahun', 'Bulan', 'Hari', 'Hadir', 'Keterlambatan', 'Cepat_Pulang', 'Izin', 'Cuti', 'Sakit', 'Dinas_Luar', 'Jam_Datang', 'Jam_Pulang']];
     
     if (listLog && listLog.length > 0) {
       listLog.forEach(l => {
@@ -366,12 +368,14 @@ function simpanLogHarianKeSheet(listLog) {
           l.izin || 0,
           l.cuti || 0,
           l.sakit || 0,
-          l.dinasLuar || 0
+          l.dinasLuar || 0,
+          l.jamDatang || '',
+          l.jamPulang || ''
         ]);
       });
     }
     
-    sheet.getRange(1, 1, rows.length, 13).setValues(rows);
+    sheet.getRange(1, 1, rows.length, 15).setValues(rows);
     return "OK";
   } catch(e) { return "Error: " + e.message; }
 }
