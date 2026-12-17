@@ -1820,6 +1820,20 @@ function periksaBackupOtomatis() {
             let lastDayMonth = new Date(filterThnVal, filterBlnVal, 0).getDate();
             let maxDay = isBulanBerjalan ? Math.min(now.getDate(), lastDayMonth) : lastDayMonth;
 
+            // Khusus bulan berjalan: sesuaikan maxDay dengan tanggal terakhir yang benar-benar terunggah di Log_Harian
+            if (isBulanBerjalan) {
+                let maxTglTerunggah = 0;
+                for (let i = 0; i < dummyLogHarian.length; i++) {
+                    let l = dummyLogHarian[i];
+                    let lYear = parseInt(l.yyyy) < 100 ? parseInt(l.yyyy) + 2000 : parseInt(l.yyyy);
+                    if (lYear === filterThnVal && parseInt(l.mm) === filterBlnVal) {
+                        let d = parseInt(l.dd) || 0;
+                        if (d > maxTglTerunggah) maxTglTerunggah = d;
+                    }
+                }
+                if (maxTglTerunggah > 0) maxDay = Math.min(maxTglTerunggah, maxDay);
+            }
+
             let semuaMutasi = JSON.parse(localStorage.getItem('cabdin_riwayat_mutasi') || '[]');
             let hasil = [];
 
@@ -1851,30 +1865,10 @@ function periksaBackupOtomatis() {
                     if (!matchMaster && !matchLog) return;
                 }
 
-                // Ambil riwayat mutasi dari memori lokal & deteksi otomatis dari Log_Harian jika berbeda sekolah
+                // Ambil riwayat mutasi HANYA dari memori resmi (tombol Mutasi)
                 let riwayat = semuaMutasi
                     .filter(m => String(m.nip).replace(/['\s]/g, '') === pegNipClean)
                     .map(m => ({ ...m }));
-                let logSekolahLama = logsPegawai.find(l => l.sekolah && l.sekolah !== '-' && l.sekolah.trim().toUpperCase() !== sekolahSekarang.toUpperCase());
-
-                if (logSekolahLama && !riwayat.some(r => r.sekolahLama.toUpperCase() === logSekolahLama.sekolah.trim().toUpperCase())) {
-                    let logsBaru = logsPegawai.filter(l => (l.sekolah || '').trim().toUpperCase() === sekolahSekarang.toUpperCase());
-                    let tglEfektif;
-                    if (logsBaru.length > 0) {
-                        logsBaru.sort((a, b) => new Date(a.yyyy, a.mm - 1, a.dd) - new Date(b.yyyy, b.mm - 1, b.dd));
-                        tglEfektif = new Date(logsBaru[0].yyyy, logsBaru[0].mm - 1, logsBaru[0].dd);
-                    } else {
-                        let logsLama = logsPegawai.filter(l => (l.sekolah || '').trim().toUpperCase() === logSekolahLama.sekolah.trim().toUpperCase());
-                        logsLama.sort((a, b) => new Date(b.yyyy, b.mm - 1, b.dd) - new Date(a.yyyy, a.mm - 1, a.dd));
-                        tglEfektif = new Date(logsLama[0].yyyy, logsLama[0].mm - 1, logsLama[0].dd + 1);
-                    }
-                    riwayat.push({
-                        nip: pegNipClean,
-                        sekolahLama: logSekolahLama.sekolah.trim(),
-                        sekolahBaru: sekolahSekarang,
-                        tglMutasi: `${tglEfektif.getFullYear()}-${String(tglEfektif.getMonth() + 1).padStart(2, '0')}-${String(tglEfektif.getDate()).padStart(2, '0')}`
-                    });
-                }
 
                 riwayat.sort((a, b) => new Date(a.tglMutasi) - new Date(b.tglMutasi));
 
@@ -2168,6 +2162,13 @@ function periksaBackupOtomatis() {
                     let logDateObj = new Date(tglCheck.yyyy, tglCheck.mm - 1, tglCheck.dd);
                     if (logDateObj > today) {
                         return; 
+                    }
+
+                    // Abaikan hari Sabtu (6), Minggu (0), dan Tanggal Merah Nasional
+                    let dayOfWeek = logDateObj.getDay();
+                    let dateStrCheck = `${tglCheck.yyyy}-${String(tglCheck.mm).padStart(2, '0')}-${String(tglCheck.dd).padStart(2, '0')}`;
+                    if (dayOfWeek === 0 || dayOfWeek === 6 || LIBUR_NASIONAL.includes(dateStrCheck)) {
+                        return;
                     }
 
                     let key = nipPegawai + "_" + tanggal;
