@@ -674,24 +674,29 @@ function periksaBackupOtomatis() {
             let eligibleBestSchools = activeSchools.filter(s => s.hadir > 0);
             if (eligibleBestSchools.length === 0) eligibleBestSchools = [...activeSchools];
 
-            // A. Tanpa Keterangan Terendah: Utamakan Alpa terkecil, tie-breaker keterlambatan & cepat pulang terkecil
+            // A. Tanpa Keterangan Terendah: Utamakan Alpa terkecil, tie-breaker total pelanggaran & jumlah ASN terbanyak
             let best5AlpaSekolah = [...eligibleBestSchools].sort((a,b) => {
                 if (a.avgTanpaKet !== b.avgTanpaKet) return a.avgTanpaKet - b.avgTanpaKet;
-                return (a.avgTerlambatMin + a.avgCepatPulangMin) - (b.avgTerlambatMin + b.avgCepatPulangMin);
+                let totalA = a.avgTerlambatMin + a.avgCepatPulangMin;
+                let totalB = b.avgTerlambatMin + b.avgCepatPulangMin;
+                if (totalA !== totalB) return totalA - totalB;
+                return b.totalASN - a.totalASN;
             }).slice(0, 5);
 
-            // B. Keterlambatan Terendah: Utamakan Alpa terkecil dulu (wajib disiplin hadir), baru keterlambatan terkecil
+            // B. Keterlambatan Terendah: Utamakan Alpa terkecil, keterlambatan terkecil, pulang cepat terkecil, baru jumlah ASN terbanyak
             let best5TerlambatSekolah = [...eligibleBestSchools].sort((a,b) => {
                 if (a.avgTanpaKet !== b.avgTanpaKet) return a.avgTanpaKet - b.avgTanpaKet;
                 if (a.avgTerlambatMin !== b.avgTerlambatMin) return a.avgTerlambatMin - b.avgTerlambatMin;
-                return a.avgCepatPulangMin - b.avgCepatPulangMin;
+                if (a.avgCepatPulangMin !== b.avgCepatPulangMin) return a.avgCepatPulangMin - b.avgCepatPulangMin;
+                return b.totalASN - a.totalASN;
             }).slice(0, 5);
 
-            // C. Pulang Cepat Terendah: Utamakan Alpa terkecil dulu (wajib disiplin hadir), baru pulang cepat terkecil
+            // C. Pulang Cepat Terendah: Utamakan Alpa terkecil, pulang cepat terkecil, keterlambatan terkecil, baru jumlah ASN terbanyak
             let best5CepatPulangSekolah = [...eligibleBestSchools].sort((a,b) => {
                 if (a.avgTanpaKet !== b.avgTanpaKet) return a.avgTanpaKet - b.avgTanpaKet;
                 if (a.avgCepatPulangMin !== b.avgCepatPulangMin) return a.avgCepatPulangMin - b.avgCepatPulangMin;
-                return a.avgTerlambatMin - b.avgTerlambatMin;
+                if (a.avgTerlambatMin !== b.avgTerlambatMin) return a.avgTerlambatMin - b.avgTerlambatMin;
+                return b.totalASN - a.totalASN;
             }).slice(0, 5);
 
             let candidatesASN = absensiDashboard.filter(a => (parseInt(a.hadir) || 0) > 0);
@@ -825,19 +830,19 @@ function periksaBackupOtomatis() {
                         <div class="glass-card p-0 overflow-hidden border-t-4 border-emerald-500">
                             <div class="bg-emerald-50 p-3 font-semibold text-emerald-800 text-sm flex items-center justify-between"><span><i class="fa-solid fa-shield-check text-emerald-600 mr-2"></i> Tanpa Ket. Terendah</span></div>
                             <ul class="p-2">
-                                ${dash.best5AlpaSekolah.map((item, i) => `<li onclick="goToRekapAbsen('${item.id}')" class="flex justify-between items-center p-2.5 text-xs border-b last:border-0 border-slate-100 clickable-row"><div class="truncate font-medium text-slate-700"><span>${i+1}. ${item.nama}</span></div><span class="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded whitespace-nowrap">${item.avgTanpaKet} Hari/ASN</span></li>`).join('')}
+                                ${dash.best5AlpaSekolah.map((item, i) => `<li onclick="goToRekapAbsen('${item.id}')" class="flex justify-between items-center p-2.5 text-xs border-b last:border-0 border-slate-100 clickable-row"><div class="truncate font-medium text-slate-700"><span>${i+1}. ${item.nama}</span><span class="text-[10px] text-slate-400 block">${item.totalASN} ASN</span></div><span class="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded whitespace-nowrap">${item.avgTanpaKet} Hari/ASN</span></li>`).join('')}
                             </ul>
                         </div>
                         <div class="glass-card p-0 overflow-hidden border-t-4 border-teal-500">
                             <div class="bg-teal-50 p-3 font-semibold text-teal-800 text-sm flex items-center justify-between"><span><i class="fa-solid fa-user-clock text-teal-600 mr-2"></i> Keterlambatan Terendah</span></div>
                             <ul class="p-2">
-                                ${dash.best5TerlambatSekolah.map((item, i) => `<li onclick="goToRekapAbsen('${item.id}')" class="flex justify-between items-center p-2.5 text-xs border-b last:border-0 border-slate-100 clickable-row"><div class="truncate font-medium text-slate-700"><span>${i+1}. ${item.nama}</span></div><span class="bg-teal-100 text-teal-700 font-bold px-2 py-0.5 rounded whitespace-nowrap">${item.avgTerlambatMin} Mnt/ASN</span></li>`).join('')}
+                                ${dash.best5TerlambatSekolah.map((item, i) => `<li onclick="goToRekapAbsen('${item.id}')" class="flex justify-between items-center p-2.5 text-xs border-b last:border-0 border-slate-100 clickable-row"><div class="truncate font-medium text-slate-700"><span>${i+1}. ${item.nama}</span><span class="text-[10px] text-slate-400 block">${item.totalASN} ASN</span></div><span class="bg-teal-100 text-teal-700 font-bold px-2 py-0.5 rounded whitespace-nowrap">${item.avgTerlambatMin} Mnt/ASN</span></li>`).join('')}
                             </ul>
                         </div>
                         <div class="glass-card p-0 overflow-hidden border-t-4 border-cyan-500">
                             <div class="bg-cyan-50 p-3 font-semibold text-cyan-800 text-sm flex items-center justify-between"><span><i class="fa-solid fa-person-circle-check text-cyan-600 mr-2"></i> Pulang Cepat Terendah</span></div>
                             <ul class="p-2">
-                                ${dash.best5CepatPulangSekolah.map((item, i) => `<li onclick="goToRekapAbsen('${item.id}')" class="flex justify-between items-center p-2.5 text-xs border-b last:border-0 border-slate-100 clickable-row"><div class="truncate font-medium text-slate-700"><span>${i+1}. ${item.nama}</span></div><span class="bg-cyan-100 text-cyan-700 font-bold px-2 py-0.5 rounded whitespace-nowrap">${item.avgCepatPulangMin} Mnt/ASN</span></li>`).join('')}
+                                ${dash.best5CepatPulangSekolah.map((item, i) => `<li onclick="goToRekapAbsen('${item.id}')" class="flex justify-between items-center p-2.5 text-xs border-b last:border-0 border-slate-100 clickable-row"><div class="truncate font-medium text-slate-700"><span>${i+1}. ${item.nama}</span><span class="text-[10px] text-slate-400 block">${item.totalASN} ASN</span></div><span class="bg-cyan-100 text-cyan-700 font-bold px-2 py-0.5 rounded whitespace-nowrap">${item.avgCepatPulangMin} Mnt/ASN</span></li>`).join('')}
                             </ul>
                         </div>
                     </div>
