@@ -478,6 +478,45 @@ function autoSyncRekapAbsenTrigger(e) {
   sinkronkanLogHarianKeRekapAbsen();
 }
 
+function updateSatuLogHarianKeSheet(logItem) {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    let sheet = ss.getSheetByName('Log_Harian') || ss.insertSheet('Log_Harian');
+    const data = sheet.getDataRange().getValues();
+
+    const cleanNip = String(logItem.nip || '').replace(/['\s]/g, '').trim();
+    let yr = parseInt(logItem.yyyy) || 0;
+    if (yr > 0 && yr < 100) yr += 2000;
+    const mm = parseInt(logItem.mm) || 0;
+    const dd = parseInt(logItem.dd) || 0;
+
+    let rowIndex = -1;
+    for (let i = 1; i < data.length; i++) {
+      const rNip = String(data[i][0] || '').replace(/['\s]/g, '').trim();
+      let rYr = parseInt(data[i][3]) || 0;
+      if (rYr > 0 && rYr < 100) rYr += 2000;
+      if (rNip === cleanNip && rYr === yr && (parseInt(data[i][4]) || 0) === mm && (parseInt(data[i][5]) || 0) === dd) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+
+    const rowValues = [
+      "'" + cleanNip, logItem.nama || '-', logItem.sekolah || '-', yr, mm, dd,
+      parseInt(logItem.hadir) || 0, parseInt(logItem.terlambatMin) || 0, parseInt(logItem.cepatPulangMin) || 0,
+      parseInt(logItem.izin) || 0, parseInt(logItem.cuti) || 0, parseInt(logItem.sakit) || 0, parseInt(logItem.dinasLuar) || 0,
+      logItem.jamDatang || '', logItem.jamPulang || ''
+    ];
+
+    if (rowIndex !== -1) sheet.getRange(rowIndex, 1, 1, 15).setValues([rowValues]);
+    else sheet.appendRow(rowValues);
+
+    return { status: 'success' };
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
 function pasangTriggerOtomatis() {
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   ScriptApp.getProjectTriggers().forEach(t => {
