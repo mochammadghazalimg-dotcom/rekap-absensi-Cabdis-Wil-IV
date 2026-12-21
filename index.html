@@ -509,6 +509,19 @@ function periksaBackupOtomatis() {
                 }
             }
             let maxDayLimit = isCurrentMonth ? todayDate : null;
+            if (isCurrentMonth) {
+                let maxTglTerunggah = 0;
+                for (let i = 0; i < dummyLogHarian.length; i++) {
+                    let l = dummyLogHarian[i];
+                    let lYear = parseInt(l.yyyy);
+                    if (lYear < 100) lYear += 2000;
+                    if (lYear === tahun && parseInt(l.mm) === bulan && (parseInt(l.hadir) || 0) > 0) {
+                        let d = parseInt(l.dd) || 0;
+                        if (d > maxTglTerunggah) maxTglTerunggah = d;
+                    }
+                }
+                if (maxTglTerunggah > 0) maxDayLimit = Math.min(maxTglTerunggah, maxDayLimit);
+            }
             let hkOtomatis = hitungHariKerjaBulanIni(tahun, bulan, maxDayLimit);
 
             // Indexing Log_Harian & Rekap_Absen 1 kali jalan (dari 78 juta iterasi -> 35 ribu iterasi)
@@ -3533,8 +3546,14 @@ function prosesSimpanEditAbsen(nip, tanggalStr, dataEdit) {
             dummyAbsensi[absenIndex].tanpaKet = Math.max(0, hkBerjalan - tercatat);
         }
 
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run.simpanLogHarianKeSheet(dummyLogHarian);
+       let logYangDiedit = dummyLogHarian.find(l => {
+            let lYear = (parseInt(l.yyyy) < 100 ? parseInt(l.yyyy) + 2000 : parseInt(l.yyyy));
+            return String(l.nip || '').replace(/['\s]/g, '') === cleanNip &&
+                   parseInt(l.dd) === parseInt(dd) && parseInt(l.mm) === parseInt(mm) && lYear === parseInt(yyyy);
+        });
+
+        if (typeof google !== 'undefined' && google.script && google.script.run && logYangDiedit) {
+            google.script.run.updateSatuLogHarianKeSheet(logYangDiedit);
             google.script.run.simpanRekapAbsenKeSheet(dummyAbsensi);
         }
 
