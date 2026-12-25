@@ -28,7 +28,7 @@ function doGet(e) {
         const m = String(str || '').match(/(\d{1,2})[:.](\d{2})/);
         return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
       };
-      const jm = toMin(l.jamMasuk || l.masuk);
+      const jm = toMin(l.jamDatang || l.jamMasuk || l.masuk);
       const jp = toMin(l.jamPulang || l.pulang);
       if (jm !== null) { mapJam[k].dSum += jm; mapJam[k].dCnt++; }
       if (jp !== null) { mapJam[k].pSum += jp; mapJam[k].pCnt++; }
