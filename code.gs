@@ -18,9 +18,16 @@ function doGet(e) {
     const rekap = data.absensi || [];
     const sum = key => rekap.reduce((a, b) => a + (Number(b[key]) || 0), 0);
 
-    // Hitung rata-rata jam datang & jam pulang dari logHarian (jika tersedia)
+    // Hitung rata-rata jam datang & jam pulang dari logHarian KHUSUS bulan & tahun berjalan
+    const nowSync = new Date();
+    const curBulan = nowSync.getMonth() + 1;
+    const curTahun = nowSync.getFullYear();
     const mapJam = {};
     (data.logHarian || []).forEach(l => {
+      let lYear = parseInt(l.yyyy) || 0;
+      if (lYear > 0 && lYear < 100) lYear += 2000;
+      if (parseInt(l.mm) !== curBulan || lYear !== curTahun) return;
+
       const k = String(l.nip || l.nama || '').trim();
       if (!k) return;
       if (!mapJam[k]) mapJam[k] = { dSum: 0, dCnt: 0, pSum: 0, pCnt: 0 };
