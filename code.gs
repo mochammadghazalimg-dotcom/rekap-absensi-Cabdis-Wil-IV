@@ -34,30 +34,36 @@ function doGet(e) {
       if (jp !== null) { mapJam[k].pSum += jp; mapJam[k].pCnt++; }
     });
 
-    // Urutan kriteria ASN Teladan:
-    // 1. TK terkecil -> 2. (Cuti+Sakit+Izin) terkecil -> 3. Terlambat terkecil
-    // -> 4. Cepat pulang terkecil -> 5. Datang paling awal -> 6. Pulang paling akhir
-    const sortedAsn = [...rekap].map(p => {
+    // Urutan kriteria ASN Teladan (SAMA PERSIS dengan index apk scrip.html):
+    // 1. Hadir terbanyak -> 2. TK terkecil -> 3. Izin terkecil -> 4. Terlambat terkecil
+    // -> 5. Cepat pulang terkecil -> 6. Datang paling awal -> 7. Pulang paling akhir
+    let mappedAsn = [...rekap].map(p => {
       const j = mapJam[String(p.nip || p.nama || '').trim()] || { dSum: 0, dCnt: 0, pSum: 0, pCnt: 0 };
       return {
         nama: p.nama,
         sekolah: p.sekolah,
         hadir: Number(p.hadir) || 0,
         tk: Number(p.tanpaKet) || 0,
+        izin: Number(p.izin) || 0,
         csi: (Number(p.cuti) || 0) + (Number(p.sakit) || 0) + (Number(p.izin) || 0),
         telat: Number(p.terlambatMin) || 0,
         cp: Number(p.cepatPulangMin) || 0,
-        avgDatang: j.dCnt ? Math.round(j.dSum / j.dCnt) : 9999,
-        avgPulang: j.pCnt ? Math.round(j.pSum / j.pCnt) : 0
+        avgDatang: j.dCnt ? (j.dSum / j.dCnt) : 9999,
+        avgPulang: j.pCnt ? (j.pSum / j.pCnt) : -1
       };
-    }).sort((a, b) =>
+    });
+
+    let candidatesAsn = mappedAsn.filter(a => a.hadir > 0);
+    if (candidatesAsn.length === 0) candidatesAsn = mappedAsn;
+
+    const sortedAsn = candidatesAsn.sort((a, b) =>
+      (b.hadir - a.hadir) ||
       (a.tk - b.tk) ||
-      (a.csi - b.csi) ||
+      (a.izin - b.izin) ||
       (a.telat - b.telat) ||
       (a.cp - b.cp) ||
       (a.avgDatang - b.avgDatang) ||
-      (b.avgPulang - a.avgPulang) ||
-      (b.hadir - a.hadir)
+      (b.avgPulang - a.avgPulang)
     );
 
     const teladanList = sortedAsn.filter(p => p.tk === 0 && p.telat === 0 && p.cp === 0);
