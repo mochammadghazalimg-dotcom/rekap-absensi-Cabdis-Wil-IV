@@ -1,6 +1,6 @@
-const SPREADSHEET_ID = '1vgTDc8Ut8mlwAn_U-OOrDpRVAS1HcBEnfmmAs3u8Vlw';
+const SPREADSHEET_ID = 'id';
 // ID SPREADSHEET KE 2 (DATABASE ARSIP ABSENSI)
-const BACKUP_SPREADSHEET_ID = '1xRDKpYo-JeKKIXzC3s_rCRanv_9dPAqlu1npOVw3kRM'; 
+const BACKUP_SPREADSHEET_ID = 'id2'; 
 
 function doGet(e) {
   return HtmlService.createTemplateFromFile('index')
