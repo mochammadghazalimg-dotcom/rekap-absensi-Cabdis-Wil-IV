@@ -1,8 +1,130 @@
-const SPREADSHEET_ID = 'id';
+const SPREADSHEET_ID = '1vgTDc8Ut8mlwAn_U-OOrDpRVAS1HcBEnfmmAs3u8Vlw';
 // ID SPREADSHEET KE 2 (DATABASE ARSIP ABSENSI)
-const BACKUP_SPREADSHEET_ID = 'id2'; 
+const BACKUP_SPREADSHEET_ID = '1xRDKpYo-JeKKIXzC3s_rCRanv_9dPAqlu1npOVw3kRM'; 
 
 function doGet(e) {
+  // === TAMBAHAN UNTUK SINKRONISASI WEBSITE PATUH ===
+  if (e && e.parameter && e.parameter.action === 'sync') {
+    const secretToken = PropertiesService.getScriptProperties().getProperty('SYNC_TOKEN');
+    const inputToken = String(e.parameter.token || '').trim();
+
+    if (!secretToken || !inputToken || inputToken !== secretToken) {
+      return ContentService.createTextOutput(
+        JSON.stringify({ status: 'error', message: 'Password sinkronisasi salah!' })
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const data = ambilSemuaDataFromSheet();
+    const rekap = data.absensi || [];
+    const sum = key => rekap.reduce((a, b) => a + (Number(b[key]) || 0), 0);
+
+    // Hitung rata-rata jam datang & jam pulang dari logHarian (jika tersedia)
+    const mapJam = {};
+    (data.logHarian || []).forEach(l => {
+      const k = String(l.nip || l.nama || '').trim();
+      if (!k) return;
+      if (!mapJam[k]) mapJam[k] = { dSum: 0, dCnt: 0, pSum: 0, pCnt: 0 };
+      const toMin = str => {
+        const m = String(str || '').match(/(\d{1,2})[:.](\d{2})/);
+        return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+      };
+      const jm = toMin(l.jamMasuk || l.masuk);
+      const jp = toMin(l.jamPulang || l.pulang);
+      if (jm !== null) { mapJam[k].dSum += jm; mapJam[k].dCnt++; }
+      if (jp !== null) { mapJam[k].pSum += jp; mapJam[k].pCnt++; }
+    });
+
+    // Urutan kriteria ASN Teladan:
+    // 1. TK terkecil -> 2. (Cuti+Sakit+Izin) terkecil -> 3. Terlambat terkecil
+    // -> 4. Cepat pulang terkecil -> 5. Datang paling awal -> 6. Pulang paling akhir
+    const sortedAsn = [...rekap].map(p => {
+      const j = mapJam[String(p.nip || p.nama || '').trim()] || { dSum: 0, dCnt: 0, pSum: 0, pCnt: 0 };
+      return {
+        nama: p.nama,
+        sekolah: p.sekolah,
+        hadir: Number(p.hadir) || 0,
+        tk: Number(p.tanpaKet) || 0,
+        csi: (Number(p.cuti) || 0) + (Number(p.sakit) || 0) + (Number(p.izin) || 0),
+        telat: Number(p.terlambatMin) || 0,
+        cp: Number(p.cepatPulangMin) || 0,
+        avgDatang: j.dCnt ? Math.round(j.dSum / j.dCnt) : 9999,
+        avgPulang: j.pCnt ? Math.round(j.pSum / j.pCnt) : 0
+      };
+    }).sort((a, b) =>
+      (a.tk - b.tk) ||
+      (a.csi - b.csi) ||
+      (a.telat - b.telat) ||
+      (a.cp - b.cp) ||
+      (a.avgDatang - b.avgDatang) ||
+      (b.avgPulang - a.avgPulang) ||
+      (b.hadir - a.hadir)
+    );
+
+    const teladanList = sortedAsn.filter(p => p.tk === 0 && p.telat === 0 && p.cp === 0);
+    const topAsn = sortedAsn.slice(0, 5);
+    const daftarTeladan = sortedAsn.slice(0, 50); // 50 teratas untuk modal daftar
+
+    // Rekap per sekolah (abaikan baris kantor Cabang Dinas)
+    const mapSek = {};
+    rekap.forEach(r => {
+      const namaSek = String(r.sekolah || '').trim();
+      if (!namaSek || namaSek.toLowerCase().includes('cabang dinas')) return;
+      if (!mapSek[namaSek]) mapSek[namaSek] = { sekolah: namaSek, jumlahAsn: 0, totalHadir: 0, totalHk: 0, totalTk: 0, totalTelat: 0, totalCp: 0 };
+      mapSek[namaSek].jumlahAsn += 1;
+      mapSek[namaSek].totalHadir += (Number(r.hadir) || 0);
+      mapSek[namaSek].totalHk += (Number(r.hariKerja) || 0);
+      mapSek[namaSek].totalTk += (Number(r.tanpaKet) || 0);
+      mapSek[namaSek].totalTelat += (Number(r.terlambatMin) || 0);
+      mapSek[namaSek].totalCp += (Number(r.cepatPulangMin) || 0);
+    });
+    const listSek = Object.values(mapSek).map(s => ({
+      sekolah: s.sekolah,
+      jumlahAsn: s.jumlahAsn,
+      persen: s.totalHk > 0 ? Math.round((s.totalHadir / s.totalHk) * 100) : 0,
+      avgTk: s.jumlahAsn > 0 ? Number((s.totalTk / s.jumlahAsn).toFixed(1)) : 0,
+      avgTelat: s.jumlahAsn > 0 ? Math.round(s.totalTelat / s.jumlahAsn) : 0,
+      avgCp: s.jumlahAsn > 0 ? Math.round(s.totalCp / s.jumlahAsn) : 0
+    }));
+
+    const ringkasan = {
+      totalSekolah: (data.sekolah || []).length,
+      totalAsn: rekap.length,
+      jumlahTeladan: teladanList.length,
+      totalHadir: sum('hadir'),
+      totalTerlambatMin: sum('terlambatMin'),
+      totalCpMin: sum('cepatPulangMin'),
+      totalTk: sum('tanpaKet'),
+      totalIzin: sum('izin'),
+      totalCuti: sum('cuti'),
+      totalSakit: sum('sakit'),
+      totalDl: sum('dinasLuar'),
+      topAsn,
+      daftarTeladan,
+      bestTkSekolah: [...listSek].sort((a, b) => a.avgTk - b.avgTk).slice(0, 5),
+      bestTelatSekolah: [...listSek].sort((a, b) => a.avgTelat - b.avgTelat).slice(0, 5),
+      bestCpSekolah: [...listSek].sort((a, b) => a.avgCp - b.avgCp).slice(0, 5),
+      topTkSekolah: [...listSek].sort((a, b) => b.avgTk - a.avgTk).slice(0, 5),
+      topTelatSekolah: [...listSek].sort((a, b) => b.avgTelat - a.avgTelat).slice(0, 5),
+      topCpSekolah: [...listSek].sort((a, b) => b.avgCp - a.avgCp).slice(0, 5)
+    };
+
+    const payload = {
+      status: 'success',
+      updatedAt: new Date().toISOString(),
+      sekolah: data.sekolah,
+      rekap,
+      ringkasan,
+      logHarian: e.parameter.tanggal
+        ? data.logHarian.filter(l => l.tanggalStr === e.parameter.tanggal)
+        : data.logHarian,
+      arsip: data.arsip
+    };
+
+    return ContentService.createTextOutput(JSON.stringify(payload))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  // === AKHIR TAMBAHAN ===
+
   return HtmlService.createTemplateFromFile('index')
     .evaluate()
     .setTitle('Sistem Presensi & Indisipliner - Cabdin Wil IV')
