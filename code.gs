@@ -41,84 +41,185 @@ function doGet(e) {
       if (jp !== null) { mapJam[k].pSum += jp; mapJam[k].pCnt++; }
     });
 
-    // Urutan kriteria ASN Teladan (SAMA PERSIS dengan index apk scrip.html):
-    // 1. Hadir terbanyak -> 2. TK terkecil -> 3. Izin terkecil -> 4. Terlambat terkecil
-    // -> 5. Cepat pulang terkecil -> 6. Datang paling awal -> 7. Pulang paling akhir
-    let mappedAsn = [...rekap].map(p => {
-      const j = mapJam[String(p.nip || p.nama || '').trim()] || { dSum: 0, dCnt: 0, pSum: 0, pCnt: 0 };
+    // === HITUNGAN 100% SAMA PERSIS DENGAN DASHBOARD GAS (getDashboardData) ===
+    const maxDayLimit = (() => {
+      const daysInMonth = new Date(curTahun, curBulan, 0).getDate();
+      let limit = Math.min(nowSync.getDate(), daysInMonth);
+      let maxTgl = 0;
+      (data.logHarian || []).forEach(l => {
+        let lYear = parseInt(l.yyyy) || 0;
+        if (lYear > 0 && lYear < 100) lYear += 2000;
+        if (lYear === curTahun && parseInt(l.mm) === curBulan && (parseInt(l.hadir) || 0) > 0) {
+          const d = parseInt(l.dd) || 0;
+          if (d > maxTgl) maxTgl = d;
+        }
+      });
+      return maxTgl > 0 ? Math.min(maxTgl, limit) : limit;
+    })();
+
+    const liburList = getLiburOtomatisDariGoogle(curTahun);
+    let hkOtomatis = 0;
+    for (let d = 1; d <= maxDayLimit; d++) {
+      const dt = new Date(curTahun, curBulan - 1, d);
+      const dateStr = `${curTahun}-${String(curBulan).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (dt.getDay() !== 0 && dt.getDay() !== 6 && liburList.indexOf(dateStr) === -1) hkOtomatis++;
+    }
+
+    const logMapBulanIni = {};
+    (data.logHarian || []).forEach(l => {
+      let lYear = parseInt(l.yyyy) || 0;
+      if (lYear > 0 && lYear < 100) lYear += 2000;
+      if (parseInt(l.mm) === curBulan && lYear === curTahun) {
+        const nipClean = String(l.nip || '').replace(/['\s]/g, '');
+        if (!logMapBulanIni[nipClean]) logMapBulanIni[nipClean] = {};
+        logMapBulanIni[nipClean][parseInt(l.dd)] = l;
+      }
+    });
+
+    const absenMap = {};
+    rekap.forEach(a => {
+      absenMap[String(a.nip || '').replace(/['\s]/g, '')] = a;
+    });
+
+    const toMenit = jamStr => {
+      if (!jamStr || !String(jamStr).includes(':')) return null;
+      const parts = String(jamStr).split(':').map(Number);
+      return (isNaN(parts[0]) || isNaN(parts[1])) ? null : (parts[0] * 60) + parts[1];
+    };
+
+    const listPegawaiBaseline = (data.pegawai && data.pegawai.length > 0) ? data.pegawai : rekap;
+    const absensiDashboard = listPegawaiBaseline.map(p => {
+      const nipClean = String(p.nip || '').replace(/['\s]/g, '');
+      const logUnik = logMapBulanIni[nipClean];
+      let totHadir = 0, totTelat = 0, totCepat = 0, totIzin = 0, totCuti = 0, totSakit = 0, totDL = 0;
+      let sumDatang = 0, cntDatang = 0, sumPulang = 0, cntPulang = 0;
+
+      if (logUnik) {
+        Object.values(logUnik).forEach(log => {
+          totHadir += (parseInt(log.hadir) || 0);
+          totTelat += (parseInt(log.terlambatMin) || 0);
+          totCepat += (parseInt(log.cepatPulangMin) || 0);
+          totIzin += (parseInt(log.izin) || 0);
+          totCuti += (parseInt(log.cuti) || 0);
+          totSakit += (parseInt(log.sakit) || 0);
+          totDL += (parseInt(log.dinasLuar) || 0);
+          const mD = toMenit(log.jamDatang);
+          if (mD !== null) { sumDatang += mD; cntDatang++; }
+          const mP = toMenit(log.jamPulang);
+          if (mP !== null) { sumPulang += mP; cntPulang++; }
+        });
+      } else if (absenMap[nipClean]) {
+        const m = absenMap[nipClean];
+        totHadir = parseInt(m.hadir) || 0;
+        totTelat = parseInt(m.terlambatMin) || 0;
+        totCepat = parseInt(m.cepatPulangMin) || 0;
+        totIzin = parseInt(m.izin) || 0;
+        totCuti = parseInt(m.cuti) || 0;
+        totSakit = parseInt(m.sakit) || 0;
+        totDL = parseInt(m.dinasLuar) || 0;
+      }
+
+      const tk = Math.max(0, hkOtomatis - (totHadir + totIzin + totCuti + totSakit + totDL));
+      const matchSek = (data.sekolah || []).find(s => s.nama.toUpperCase().includes((p.sekolah || '').toUpperCase()));
       return {
+        nip: p.nip,
         nama: p.nama,
-        sekolah: p.sekolah,
-        hadir: Number(p.hadir) || 0,
-        tk: Number(p.tanpaKet) || 0,
-        izin: Number(p.izin) || 0,
-        csi: (Number(p.cuti) || 0) + (Number(p.sakit) || 0) + (Number(p.izin) || 0),
-        telat: Number(p.terlambatMin) || 0,
-        cp: Number(p.cepatPulangMin) || 0,
-        avgDatang: j.dCnt ? (j.dSum / j.dCnt) : 9999,
-        avgPulang: j.pCnt ? (j.pSum / j.pCnt) : -1
+        sekolah: p.sekolah || (matchSek ? matchSek.nama : '-'),
+        sekolahId: matchSek ? matchSek.id : 'ALL',
+        hadir: totHadir,
+        tk: tk,
+        izin: totIzin,
+        csi: totIzin + totCuti + totSakit,
+        telat: totTelat,
+        cp: totCepat,
+        avgDatang: cntDatang > 0 ? (sumDatang / cntDatang) : 9999,
+        avgPulang: cntPulang > 0 ? (sumPulang / cntPulang) : -1
       };
     });
 
-    let candidatesAsn = mappedAsn.filter(a => a.hadir > 0);
-    if (candidatesAsn.length === 0) candidatesAsn = mappedAsn;
-
+    // 1. TOP 5 ASN TELADAN (Sama persis dengan Dashboard GAS)
+    let candidatesAsn = absensiDashboard.filter(a => a.hadir > 0);
+    if (candidatesAsn.length === 0) candidatesAsn = [...absensiDashboard];
     const sortedAsn = candidatesAsn.sort((a, b) =>
       (b.hadir - a.hadir) ||
       (a.tk - b.tk) ||
-      (a.izin - b.izin) ||
+      (a.csi - b.csi) ||
       (a.telat - b.telat) ||
       (a.cp - b.cp) ||
       (a.avgDatang - b.avgDatang) ||
       (b.avgPulang - a.avgPulang)
     );
-
     const teladanList = sortedAsn.filter(p => p.tk === 0 && p.telat === 0 && p.cp === 0);
     const topAsn = sortedAsn.slice(0, 5);
-    const daftarTeladan = sortedAsn.slice(0, 50); // 50 teratas untuk modal daftar
+    const daftarTeladan = sortedAsn.slice(0, 50);
 
-    // Rekap per sekolah (abaikan baris kantor Cabang Dinas)
-    const mapSek = {};
-    rekap.forEach(r => {
-      const namaSek = String(r.sekolah || '').trim();
-      if (!namaSek || namaSek.toLowerCase().includes('cabang dinas')) return;
-      if (!mapSek[namaSek]) mapSek[namaSek] = { sekolah: namaSek, jumlahAsn: 0, totalHadir: 0, totalHk: 0, totalTk: 0, totalTelat: 0, totalCp: 0 };
-      mapSek[namaSek].jumlahAsn += 1;
-      mapSek[namaSek].totalHadir += (Number(r.hadir) || 0);
-      mapSek[namaSek].totalHk += (Number(r.hariKerja) || 0);
-      mapSek[namaSek].totalTk += (Number(r.tanpaKet) || 0);
-      mapSek[namaSek].totalTelat += (Number(r.terlambatMin) || 0);
-      mapSek[namaSek].totalCp += (Number(r.cepatPulangMin) || 0);
+    // 2. STATISTIK SEKOLAH (Sama persis dengan Dashboard GAS)
+    const schoolStats = (data.sekolah || []).map(s => {
+      const pegSek = absensiDashboard.filter(a =>
+        String(a.sekolahId) === String(s.id) || (a.sekolah || '').toUpperCase().includes(s.nama.toUpperCase())
+      );
+      const totalASN = pegSek.length;
+      let sumTelat = 0, sumCepat = 0, sumTk = 0, sumHadir = 0;
+      pegSek.forEach(a => { sumTelat += a.telat; sumCepat += a.cp; sumTk += a.tk; sumHadir += a.hadir; });
+      return {
+        sekolah: s.nama,
+        jumlahAsn: totalASN,
+        hadir: sumHadir,
+        avgTk: totalASN > 0 ? parseFloat((sumTk / totalASN).toFixed(1)) : 0,
+        avgTelat: totalASN > 0 ? Math.round(sumTelat / totalASN) : 0,
+        avgCp: totalASN > 0 ? Math.round(sumCepat / totalASN) : 0
+      };
     });
-    const listSek = Object.values(mapSek).map(s => ({
-      sekolah: s.sekolah,
-      jumlahAsn: s.jumlahAsn,
-      persen: s.totalHk > 0 ? Math.round((s.totalHadir / s.totalHk) * 100) : 0,
-      avgTk: s.jumlahAsn > 0 ? Number((s.totalTk / s.jumlahAsn).toFixed(1)) : 0,
-      avgTelat: s.jumlahAsn > 0 ? Math.round(s.totalTelat / s.jumlahAsn) : 0,
-      avgCp: s.jumlahAsn > 0 ? Math.round(s.totalCp / s.jumlahAsn) : 0
-    }));
+
+    const activeSchools = schoolStats.filter(s => s.jumlahAsn > 0);
+    const topTkSekolah = [...activeSchools].sort((a, b) => b.avgTk - a.avgTk || b.avgTelat - a.avgTelat).slice(0, 5);
+    const topTelatSekolah = [...activeSchools].sort((a, b) => b.avgTelat - a.avgTelat || b.avgTk - a.avgTk).slice(0, 5);
+    const topCpSekolah = [...activeSchools].sort((a, b) => b.avgCp - a.avgCp || b.avgTk - a.avgTk).slice(0, 5);
+
+    let eligibleBest = activeSchools.filter(s => s.hadir > 0);
+    if (eligibleBest.length === 0) eligibleBest = [...activeSchools];
+
+    const bestTkSekolah = [...eligibleBest].sort((a, b) => {
+      if (a.avgTk !== b.avgTk) return a.avgTk - b.avgTk;
+      const totA = a.avgTelat + a.avgCp, totB = b.avgTelat + b.avgCp;
+      if (totA !== totB) return totA - totB;
+      return b.jumlahAsn - a.jumlahAsn;
+    }).slice(0, 5);
+
+    const bestTelatSekolah = [...eligibleBest].sort((a, b) => {
+      if (a.avgTk !== b.avgTk) return a.avgTk - b.avgTk;
+      if (a.avgTelat !== b.avgTelat) return a.avgTelat - b.avgTelat;
+      if (a.avgCp !== b.avgCp) return a.avgCp - b.avgCp;
+      return b.jumlahAsn - a.jumlahAsn;
+    }).slice(0, 5);
+
+    const bestCpSekolah = [...eligibleBest].sort((a, b) => {
+      if (a.avgTk !== b.avgTk) return a.avgTk - b.avgTk;
+      if (a.avgCp !== b.avgCp) return a.avgCp - b.avgCp;
+      if (a.avgTelat !== b.avgTelat) return a.avgTelat - b.avgTelat;
+      return b.jumlahAsn - a.jumlahAsn;
+    }).slice(0, 5);
 
     const ringkasan = {
       totalSekolah: (data.sekolah || []).length,
-      totalAsn: rekap.length,
+      totalAsn: listPegawaiBaseline.length,
       jumlahTeladan: teladanList.length,
-      totalHadir: sum('hadir'),
-      totalTerlambatMin: sum('terlambatMin'),
-      totalCpMin: sum('cepatPulangMin'),
-      totalTk: sum('tanpaKet'),
+      totalHadir: absensiDashboard.reduce((s, a) => s + a.hadir, 0),
+      totalTerlambatMin: absensiDashboard.reduce((s, a) => s + a.telat, 0),
+      totalCpMin: absensiDashboard.reduce((s, a) => s + a.cp, 0),
+      totalTk: absensiDashboard.reduce((s, a) => s + a.tk, 0),
       totalIzin: sum('izin'),
       totalCuti: sum('cuti'),
       totalSakit: sum('sakit'),
       totalDl: sum('dinasLuar'),
       topAsn,
       daftarTeladan,
-      bestTkSekolah: [...listSek].sort((a, b) => a.avgTk - b.avgTk).slice(0, 5),
-      bestTelatSekolah: [...listSek].sort((a, b) => a.avgTelat - b.avgTelat).slice(0, 5),
-      bestCpSekolah: [...listSek].sort((a, b) => a.avgCp - b.avgCp).slice(0, 5),
-      topTkSekolah: [...listSek].sort((a, b) => b.avgTk - a.avgTk).slice(0, 5),
-      topTelatSekolah: [...listSek].sort((a, b) => b.avgTelat - a.avgTelat).slice(0, 5),
-      topCpSekolah: [...listSek].sort((a, b) => b.avgCp - a.avgCp).slice(0, 5)
+      bestTkSekolah,
+      bestTelatSekolah,
+      bestCpSekolah,
+      topTkSekolah,
+      topTelatSekolah,
+      topCpSekolah
     };
 
     const payload = {
