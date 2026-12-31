@@ -3743,6 +3743,12 @@ function renderArsipAbsensi(container) {
                 <button onclick="document.getElementById('uploadExcelArsip').click()" class="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2">
                     <i class="fa-solid fa-upload"></i> Unggah Log Arsip (.csv)
                 </button>
+                <button onclick="downloadExcelArsip()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-file-excel"></i> Export Semua Sekolah
+                </button>
+                <button onclick="downloadExcelArsipPerSekolah()" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-building-user"></i> Export Per Sekolah
+                </button>
             </div>
         </div>
 
@@ -4100,6 +4106,94 @@ function sinkronDashboardDariArsip() {
             .withFailureHandler(err => Swal.fire('Gagal', err.message, 'error'))
             .ambilLogArsipDariSheet(targetBln, targetThn);
     });
+}
+
+function downloadExcelArsip() {
+    downloadExcelArsipInternal("ALL");
+}
+
+function downloadExcelArsipPerSekolah() {
+    const filterSekolahVal = document.getElementById('arsipFilterSekolah') ? document.getElementById('arsipFilterSekolah').value : "ALL";
+    if (filterSekolahVal === "ALL") {
+        Swal.fire({
+            icon: 'info',
+            title: 'Pilih Sekolah',
+            text: 'Silakan pilih Sekolah tertentu pada dropdown filter Arsip terlebih dahulu untuk menggunakan fitur ini.'
+        });
+        return;
+    }
+    downloadExcelArsipInternal(filterSekolahVal);
+}
+
+function downloadExcelArsipInternal(sekolahFilter = "ALL") {
+    const filterTglVal = document.getElementById('arsipFilterTanggal') ? document.getElementById('arsipFilterTanggal').value : "ALL";
+    const filterBlnVal = arsipBulanAktif || (document.getElementById('arsipFilterBulan') ? parseInt(document.getElementById('arsipFilterBulan').value) : (new Date().getMonth() + 1));
+    const filterThnVal = arsipTahunAktif || (document.getElementById('arsipFilterTahun') ? parseInt(document.getElementById('arsipFilterTahun').value) : new Date().getFullYear());
+
+    if (!arsipLogHarianAktif || arsipLogHarianAktif.length === 0) {
+        Swal.fire('Kosong', 'Data arsip belum dimuat atau tidak tersedia untuk periode ini.', 'warning');
+        return;
+    }
+
+    let namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    let isHarian = (filterTglVal !== "ALL");
+
+    let dataTampil = hitungRekapDenganSumberLog(arsipLogHarianAktif, filterTglVal, filterBlnVal, filterThnVal, sekolahFilter);
+
+    if (sekolahFilter !== "ALL") {
+        let sekolahObj = dummySekolah.find(s => String(s.id) === String(sekolahFilter));
+        let nmSekolah = sekolahObj ? sekolahObj.nama.toUpperCase() : "";
+        dataTampil = dataTampil.filter(a =>
+            String(a.sekolahId) === String(sekolahFilter) ||
+            String(a.sekolah).toUpperCase().includes(nmSekolah)
+        );
+    }
+
+    if (dataTampil.length === 0) {
+        Swal.fire('Kosong', 'Tidak ada data rekap arsip untuk di-export.', 'warning');
+        return;
+    }
+
+    let dataExport = dataTampil.map((a, i) => ({
+        'No': i + 1,
+        'Nama Pegawai': a.nama,
+        'NIP': "'" + String(a.nip).replace(/['\s]/g, ''),
+        'Sekolah': a.sekolah,
+        'Hari Kerja': a.hariKerja,
+        'Hadir': a.hadir,
+        'Keterlambatan (Mnt)': a.terlambatMin,
+        'Cepat Pulang (Mnt)': a.cepatPulangMin,
+        'Izin': a.izin || 0,
+        'Cuti': a.cuti || 0,
+        'Sakit': a.sakit || 0,
+        'Dinas Luar': a.dinasLuar || 0,
+        'Tanpa Keterangan': a.tanpaKet || 0
+    }));
+
+    let today = new Date();
+    let dateStr = today.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    dataExport.push({});
+    dataExport.push({ 'Izin/Sakit/DL': '', 'Tanpa Keterangan': `.................., ${dateStr}` });
+    dataExport.push({ 'Izin/Sakit/DL': '', 'Tanpa Keterangan': 'Mengetahui,' });
+    dataExport.push({ 'Izin/Sakit/DL': '', 'Tanpa Keterangan': 'Kepala Sekolah' });
+    dataExport.push({}); dataExport.push({}); dataExport.push({});
+    dataExport.push({ 'Izin/Sakit/DL': '', 'Tanpa Keterangan': 'NAMA' });
+    dataExport.push({ 'Izin/Sakit/DL': '', 'Tanpa Keterangan': 'NIP. ....................' });
+
+    let nmSekolahFile = sekolahFilter !== "ALL"
+        ? (dummySekolah.find(s => String(s.id) === String(sekolahFilter))?.nama || "Sekolah")
+        : "Semua_Sekolah";
+    let namaFile = isHarian
+        ? `Arsip_Rekap_${nmSekolahFile}_Harian_${filterTglVal}_${namaBulan[filterBlnVal - 1]}_${filterThnVal}.xlsx`
+        : `Arsip_Rekap_${nmSekolahFile}_Bulanan_${namaBulan[filterBlnVal - 1]}_${filterThnVal}.xlsx`;
+
+    let ws = XLSX.utils.json_to_sheet(dataExport);
+    ws['!cols'] = [{wch: 5}, {wch: 35}, {wch: 25}, {wch: 30}, {wch: 12}, {wch: 10}, {wch: 18}, {wch: 18}, {wch: 10}, {wch: 10}, {wch: 10}, {wch: 14}, {wch: 25}];
+
+    let wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Arsip Rekap Absensi");
+    XLSX.writeFile(wb, namaFile);
 }
     </script>
 </body>
