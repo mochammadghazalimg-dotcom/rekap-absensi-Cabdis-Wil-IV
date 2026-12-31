@@ -839,9 +839,8 @@ function ambilLogArsipDariSheet(bulan, tahun) {
   }
 }
 
-function simpanDanSyncArsipAbsensi(bulan, tahun, listLogBaru, listRekapBaru, snapshotJSON) {
+function simpanDanSyncArsipAbsensi(bulan, tahun, listLogBaru, listRekapBaru) {
   try {
-    const ssSource = SpreadsheetApp.openById(SPREADSHEET_ID);
     const ssBackup = getOrCreateBackupSpreadsheetByYear(tahun);
     const namaBulanBck = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
     const labelWaktu = `${namaBulanBck[bulan - 1]}_${tahun}`;
@@ -884,28 +883,34 @@ function simpanDanSyncArsipAbsensi(bulan, tahun, listLogBaru, listRekapBaru, sna
     });
     sheetRekap.getRange(1, 1, rowsRekap.length, 12).setValues(rowsRekap);
 
-    // 3. PERBARUI SNAPSHOT DI Arsip_Dashboard (SPREADSHEET UTAMA)
-    if (snapshotJSON) {
-      let sheetArsip = ssSource.getSheetByName('Arsip_Dashboard');
-      if (!sheetArsip) {
-        sheetArsip = ssSource.insertSheet('Arsip_Dashboard');
-        sheetArsip.appendRow(['ID_Periode', 'Bulan', 'Tahun', 'Data_Snapshot']);
-      }
-      const idPeriode = `${bulan}_${tahun}`;
-      const dataA = sheetArsip.getDataRange().getValues();
-      let rowIndex = -1;
-      for (let i = 1; i < dataA.length; i++) {
-        if (String(dataA[i][0]) === String(idPeriode)) { rowIndex = i + 1; break; }
-      }
-      if (rowIndex > -1) {
-        sheetArsip.getRange(rowIndex, 2, 1, 3).setValues([[bulan, tahun, snapshotJSON]]);
-      } else {
-        sheetArsip.appendRow([idPeriode, bulan, tahun, snapshotJSON]);
-      }
-    }
-
     SpreadsheetApp.flush();
-    return { status: 'success', message: `Arsip ${labelWaktu} & Dashboard berhasil diperbarui.` };
+    return { status: 'success', message: `Arsip ${labelWaktu} berhasil disimpan.` };
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
+function simpanSnapshotDashboardArsip(bulan, tahun, snapshotJSON) {
+  try {
+    const ssSource = SpreadsheetApp.openById(SPREADSHEET_ID);
+    let sheetArsip = ssSource.getSheetByName('Arsip_Dashboard');
+    if (!sheetArsip) {
+      sheetArsip = ssSource.insertSheet('Arsip_Dashboard');
+      sheetArsip.appendRow(['ID_Periode', 'Bulan', 'Tahun', 'Data_Snapshot']);
+    }
+    const idPeriode = `${bulan}_${tahun}`;
+    const dataA = sheetArsip.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < dataA.length; i++) {
+      if (String(dataA[i][0]) === String(idPeriode)) { rowIndex = i + 1; break; }
+    }
+    if (rowIndex > -1) {
+      sheetArsip.getRange(rowIndex, 2, 1, 3).setValues([[bulan, tahun, snapshotJSON]]);
+    } else {
+      sheetArsip.appendRow([idPeriode, bulan, tahun, snapshotJSON]);
+    }
+    SpreadsheetApp.flush();
+    return { status: 'success' };
   } catch (e) {
     return { status: 'error', message: e.message };
   }
