@@ -316,11 +316,15 @@ function prosesLogout() {
         setInterval(updateTime, 30000);
 
         function muatKalenderLiburOtomatis() {
-            let tahun = new Date().getFullYear();
+            let tahunIni = new Date().getFullYear();
+            let tahunLalu = tahunIni - 1;
             if(typeof google !== 'undefined' && google.script && google.script.run) {
                 google.script.run.withSuccessHandler(function(data) {
-                    if (data && Array.isArray(data)) LIBUR_NASIONAL = data;
-                }).getLiburOtomatisDariGoogle(tahun);
+                    if (data && Array.isArray(data)) LIBUR_NASIONAL = [...new Set([...LIBUR_NASIONAL, ...data])];
+                }).getLiburOtomatisDariGoogle(tahunIni);
+                google.script.run.withSuccessHandler(function(data) {
+                    if (data && Array.isArray(data)) LIBUR_NASIONAL = [...new Set([...LIBUR_NASIONAL, ...data])];
+                }).getLiburOtomatisDariGoogle(tahunLalu);
             }
         }
 
@@ -825,6 +829,9 @@ function periksaBackupOtomatis() {
                         </div>
                         <select id="filterBulanDashboard" onchange="renderDashboard(document.getElementById('content-area'))" class="p-2 border border-slate-300 rounded text-sm w-36 bg-slate-50 font-semibold cursor-pointer hover:border-blue-500">${optionBulan}</select>
                         <select id="filterTahunDashboard" onchange="renderDashboard(document.getElementById('content-area'))" class="p-2 border border-slate-300 rounded text-sm w-24 bg-slate-50 font-semibold cursor-pointer hover:border-blue-500">${optionTahun}</select>
+                        <button onclick="sinkronDashboardDariArsip()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm">
+                            <i class="fa-solid fa-rotate"></i> Sinkron Arsip
+                        </button>
                     </div>
                     <button onclick="backupManual()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-3 rounded-lg shadow-md flex items-center gap-2 text-sm font-semibold transition-all">
                         <i class="fa-solid fa-server"></i> Backup & Kosongkan Data Server
@@ -3688,6 +3695,7 @@ function prosesSimpanEditAbsen(nip, tanggalStr, dataEdit) {
 let arsipLogHarianAktif = [];
 let arsipBulanAktif = 0;
 let arsipTahunAktif = 0;
+let cacheArsipBulanan = {}; // Simpan data per "tahun_bulan" agar cukup 1x tarik
 
 function renderArsipAbsensi(container) {
     if (!container) return;
@@ -3773,7 +3781,7 @@ function renderArsipAbsensi(container) {
     muatDanTampilkanArsip();
 }
 
-function muatDanTampilkanArsip() {
+function muatDanTampilkanArsip(forceRefresh = false) {
     const elBln = document.getElementById('arsipFilterBulan');
     const elThn = document.getElementById('arsipFilterTahun');
     const elTgl = document.getElementById('arsipFilterTanggal');
@@ -3789,12 +3797,20 @@ function muatDanTampilkanArsip() {
         elTgl.value = (prev && prev !== 'ALL' && parseInt(prev) <= new Date(arsipTahunAktif, arsipBulanAktif, 0).getDate()) ? prev : 'ALL';
     }
 
+    const cacheKey = `${arsipTahunAktif}_${arsipBulanAktif}`;
+    if (!forceRefresh && cacheArsipBulanan[cacheKey]) {
+        arsipLogHarianAktif = cacheArsipBulanan[cacheKey];
+        renderTabelArsipAbsensi();
+        return; // Langsung pakai cache, tidak perlu tarik ulang ke server
+    }
+
     tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2 text-amber-600"></i> Menarik data dari <b>Arsip_Absensi_${arsipTahunAktif}</b>...</td></tr>`;
 
     if (typeof google !== 'undefined' && google.script && google.script.run) {
         google.script.run
             .withSuccessHandler(function(res) {
                 arsipLogHarianAktif = (res && res.status === 'success') ? (res.logHarian || []) : [];
+                cacheArsipBulanan[cacheKey] = arsipLogHarianAktif; // Simpan ke cache
                 renderTabelArsipAbsensi();
             })
             .withFailureHandler(function(err) {
@@ -3995,17 +4011,8 @@ function prosesUploadArsipCSV(event) {
                     else logGabungan.push(newItem);
                 });
 
-                // Hitung ulang rekap bulanan arsip & snapshot dashboard
+                // Hitung ulang rekap bulanan arsip (snapshot Dashboard dipisah ke tombol Sinkron Arsip)
                 let rekapArsipBaru = hitungRekapDenganSumberLog(logGabungan, "ALL", targetBln, targetThn, "ALL");
-
-                let backupLog = dummyLogHarian;
-                let backupAbsen = dummyAbsensi;
-                dummyLogHarian = logGabungan;
-                dummyAbsensi = rekapArsipBaru;
-                let snapshotObj = getDashboardData(targetBln, targetThn, true);
-                let snapshotJSON = JSON.stringify(snapshotObj);
-                dummyLogHarian = backupLog;
-                dummyAbsensi = backupAbsen;
 
                 Swal.fire({ title: 'Menyimpan ke Arsip...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
@@ -4014,18 +4021,15 @@ function prosesUploadArsipCSV(event) {
                         .withSuccessHandler(function(r) {
                             if (r && r.status === 'success') {
                                 arsipLogHarianAktif = logGabungan;
-                                let idxArsip = dummyArsip.findIndex(a => parseInt(a.bulan) === targetBln && parseInt(a.tahun) === targetThn);
-                                if (idxArsip !== -1) dummyArsip[idxArsip].snapshot = snapshotJSON;
-                                else dummyArsip.push({ id_periode: `${targetBln}_${targetThn}`, bulan: targetBln, tahun: targetThn, snapshot: snapshotJSON });
-
+                                cacheArsipBulanan[`${targetThn}_${targetBln}`] = logGabungan; // Perbarui cache otomatis
                                 renderTabelArsipAbsensi();
-                                Swal.fire('Berhasil!', r.message, 'success');
+                                Swal.fire('Berhasil!', `${r.message} Klik tombol "Sinkron Arsip" di Dashboard Utama untuk memperbarui grafik Dashboard.`, 'success');
                             } else {
                                 Swal.fire('Gagal', r?.message || 'Gagal menyimpan ke Arsip.', 'error');
                             }
                         })
                         .withFailureHandler(err => Swal.fire('Error', err.message, 'error'))
-                        .simpanDanSyncArsipAbsensi(targetBln, targetThn, logGabungan, rekapArsipBaru, snapshotJSON);
+                        .simpanDanSyncArsipAbsensi(targetBln, targetThn, logGabungan, rekapArsipBaru);
                 }
             });
         } catch (err) {
@@ -4034,6 +4038,68 @@ function prosesUploadArsipCSV(event) {
     };
     reader.readAsArrayBuffer(file);
     event.target.value = '';
+}
+
+function sinkronDashboardDariArsip() {
+    const elBln = document.getElementById('filterBulanDashboard');
+    const elThn = document.getElementById('filterTahunDashboard');
+    if (!elBln || !elThn) return;
+
+    const targetBln = parseInt(elBln.value);
+    const targetThn = parseInt(elThn.value);
+    const namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    const labelPeriode = `${namaBulan[targetBln - 1]} ${targetThn}`;
+
+    Swal.fire({
+        title: `Sinkronkan ${labelPeriode}?`,
+        text: `Sistem akan membaca Log Harian dari Arsip_Absensi_${targetThn} dan memperbarui angka Dashboard.`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, Sinkronkan',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#2563eb'
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+
+        Swal.fire({ title: 'Menyinkronkan Dashboard...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+        google.script.run
+            .withSuccessHandler(function(r) {
+                if (!r || r.status !== 'success') {
+                    Swal.fire('Gagal', r?.message || `Data arsip ${labelPeriode} tidak ditemukan.`, 'error');
+                    return;
+                }
+
+                // Hitung snapshot baru menggunakan log arsip yang ditarik
+                const backupLog = dummyLogHarian;
+                const backupAbsen = dummyAbsensi;
+                dummyLogHarian = r.logHarian || [];
+                dummyAbsensi = [];
+                const snapshotObj = getDashboardData(targetBln, targetThn, true);
+                const snapshotJSON = JSON.stringify(snapshotObj);
+                dummyLogHarian = backupLog;
+                dummyAbsensi = backupAbsen;
+
+                // Simpan snapshot ke Arsip_Dashboard di server
+                google.script.run
+                    .withSuccessHandler(function(s) {
+                        if (s && s.status === 'success') {
+                            let idx = dummyArsip.findIndex(a => parseInt(a.bulan) === targetBln && parseInt(a.tahun) === targetThn);
+                            if (idx !== -1) dummyArsip[idx].snapshot = snapshotJSON;
+                            else dummyArsip.push({ id_periode: `${targetBln}_${targetThn}`, bulan: targetBln, tahun: targetThn, snapshot: snapshotJSON });
+
+                            renderDashboard(document.getElementById('content-area'));
+                            Swal.fire('Berhasil!', `Dashboard ${labelPeriode} berhasil disinkronkan dari Arsip_Absensi_${targetThn}.`, 'success');
+                        } else {
+                            Swal.fire('Gagal', s?.message || 'Gagal menyimpan snapshot Dashboard.', 'error');
+                        }
+                    })
+                    .withFailureHandler(err => Swal.fire('Gagal', err.message, 'error'))
+                    .simpanSnapshotDashboardArsip(targetBln, targetThn, snapshotJSON);
+            })
+            .withFailureHandler(err => Swal.fire('Gagal', err.message, 'error'))
+            .ambilLogArsipDariSheet(targetBln, targetThn);
+    });
 }
     </script>
 </body>
