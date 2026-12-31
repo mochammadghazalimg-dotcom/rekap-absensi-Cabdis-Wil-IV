@@ -101,6 +101,7 @@
                 <li><a onclick="switchView('dataPegawai')" id="nav-dataPegawai" class="sidebar-link flex items-center py-3 px-6 text-sm font-medium"><i class="fa-solid fa-users w-6 text-center mr-3"></i> Data Pegawai</a></li>
                 <li><a onclick="switchView('dataSekolah')" id="nav-dataSekolah" class="sidebar-link flex items-center py-3 px-6 text-sm font-medium"><i class="fa-solid fa-school w-6 text-center mr-3"></i> Data Sekolah</a></li>
                 <li><a onclick="switchView('rekapAbsen')" id="nav-rekapAbsen" class="sidebar-link flex items-center py-3 px-6 text-sm font-medium"><i class="fa-solid fa-calendar-check w-6 text-center mr-3"></i> Rekap Absen</a></li>
+                <li><a onclick="switchView('arsipAbsensi')" id="nav-arsipAbsensi" class="sidebar-link flex items-center py-3 px-6 text-sm font-medium"><i class="fa-solid fa-box-archive w-6 text-center mr-3"></i> Arsip Absensi</a></li>
                 <li><a onclick="switchView('laporanIndisipliner')" id="nav-laporanIndisipliner" class="sidebar-link flex items-center py-3 px-6 text-sm font-medium"><i class="fa-solid fa-user-xmark w-6 text-center mr-3"></i> Lap. Indisipliner</a></li>
                 <li><a onclick="switchView('editAbsensi')" id="nav-editAbsensi" class="sidebar-link flex items-center py-3 px-6 text-sm font-medium"><i class="fa-solid fa-pen-to-square w-6 text-center mr-3"></i> Edit Absensi</a></li>
                 <li>
@@ -542,6 +543,7 @@ function periksaBackupOtomatis() {
             else if (viewId === 'dataPegawai') { pageTitle.innerText = "Data Pegawai ASN"; renderDataPegawai(contentArea); }
             else if (viewId === 'dataSekolah') { pageTitle.innerText = "Data Sekolah"; renderDataSekolah(contentArea); }
             else if (viewId === 'rekapAbsen') { pageTitle.innerText = "Rekap Absen Sekolah"; renderRekapAbsen(contentArea); }
+            else if (viewId === 'arsipAbsensi') { pageTitle.innerText = "Arsip Absensi"; renderArsipAbsensi(contentArea); }
             else if (viewId === 'laporanIndisipliner') { pageTitle.innerText = "Laporan Indisipliner"; renderLaporan(contentArea); }
             else if (viewId === 'editAbsensi') { pageTitle.innerText = "Edit Absensi ASN"; renderEditAbsensi(contentArea); }
             else if (viewId === 'hapusPresensi') { pageTitle.innerText = "Hapus Presensi"; renderHapusPresensi(contentArea); }
@@ -3679,6 +3681,359 @@ function prosesSimpanEditAbsen(nip, tanggalStr, dataEdit) {
     } else {
         Swal.fire('Error', 'Data log absensi harian tidak ditemukan.', 'error');
     }
+}
+// ==========================================================
+// MENU ARSIP ABSENSI (SUSULAN BULAN LALU + POP-UP OKE/BATAL)
+// ==========================================================
+let arsipLogHarianAktif = [];
+let arsipBulanAktif = 0;
+let arsipTahunAktif = 0;
+
+function renderArsipAbsensi(container) {
+    if (!container) return;
+
+    let now = new Date();
+    let defaultBulan = now.getMonth(); // Default: bulan lalu
+    let defaultTahun = now.getFullYear();
+    if (defaultBulan === 0) { defaultBulan = 12; defaultTahun -= 1; }
+
+    let wajoSchool = dummySekolah.find(s => s.nama.toUpperCase().includes('SMAN 1 WAJO'));
+    let wajoId = wajoSchool ? wajoSchool.id : "ALL";
+    let optionsSekolah = `<option value="ALL" ${wajoId === 'ALL' ? 'selected' : ''}>Semua Sekolah</option>` +
+        dummySekolah.map(s => `<option value="${s.id}" ${s.id == wajoId ? 'selected' : ''}>${s.nama}</option>`).join('');
+
+    let optionTanggal = buildOptionTanggalLengkap(defaultTahun, defaultBulan, true);
+    let namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    let optionBulan = namaBulan.map((b, idx) => `<option value="${idx + 1}" ${(idx + 1) === defaultBulan ? 'selected' : ''}>${b}</option>`).join('');
+    let optionTahun = [2024, 2025, 2026, 2027, 2028, 2029, 2030].map(t => `<option value="${t}" ${t === defaultTahun ? 'selected' : ''}>${t}</option>`).join('');
+
+    container.innerHTML = `
+        <div class="glass-card p-6 mb-6 flex flex-wrap justify-between items-end bg-amber-50/60 border border-amber-200 gap-4">
+            <div class="flex gap-3 items-end flex-wrap">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Sekolah</label>
+                    <select id="arsipFilterSekolah" onchange="renderTabelArsipAbsensi()" class="p-2 border border-slate-300 rounded text-sm min-w-[180px] bg-white">${optionsSekolah}</select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih Tanggal</label>
+                    <select id="arsipFilterTanggal" onchange="renderTabelArsipAbsensi()" class="p-2 border border-slate-300 rounded text-sm w-48 bg-white">${optionTanggal}</select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Bulan Arsip</label>
+                    <select id="arsipFilterBulan" onchange="muatDanTampilkanArsip()" class="p-2 border border-slate-300 rounded text-sm w-36 bg-white">${optionBulan}</select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tahun Arsip</label>
+                    <select id="arsipFilterTahun" onchange="muatDanTampilkanArsip()" class="p-2 border border-slate-300 rounded text-sm w-28 bg-white">${optionTahun}</select>
+                </div>
+                <button onclick="muatDanTampilkanArsip()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-rotate"></i> Muat Arsip
+                </button>
+            </div>
+            <div class="flex gap-2 flex-wrap items-center">
+                <input type="file" id="uploadExcelArsip" accept=".xlsx, .xls, .csv" class="hidden" onchange="prosesUploadArsipCSV(event)" />
+                <button onclick="document.getElementById('uploadExcelArsip').click()" class="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-upload"></i> Unggah Log Arsip (.csv)
+                </button>
+            </div>
+        </div>
+
+        <div class="glass-card p-6">
+            <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+                <h3 class="font-bold text-slate-700 text-lg flex items-center gap-2">
+                    <i class="fa-solid fa-box-archive text-amber-600"></i> Data Arsip Absensi
+                </h3>
+                <span id="labelPeriodeArsip" class="text-xs font-bold bg-amber-100 text-amber-800 px-3 py-1 rounded-full"></span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-800 text-white text-xs uppercase">
+                            <th class="p-3 text-center w-10">No</th>
+                            <th class="p-3">Nama Pegawai</th>
+                            <th class="p-3">NIP</th>
+                            <th class="p-3">Sekolah</th>
+                            <th class="p-3 text-center bg-indigo-600">Hari Kerja</th>
+                            <th class="p-3 text-center bg-blue-700">Hadir</th>
+                            <th class="p-3 text-center bg-orange-600">Terlambat</th>
+                            <th class="p-3 text-center bg-yellow-600">Cepat Pulang</th>
+                            <th class="p-3 text-center bg-emerald-600">Izin</th>
+                            <th class="p-3 text-center bg-teal-600">Cuti</th>
+                            <th class="p-3 text-center bg-purple-600">Sakit</th>
+                            <th class="p-3 text-center bg-cyan-600">Dinas Luar</th>
+                            <th class="p-3 text-center bg-red-600">Tanpa Ket.</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bodyArsipAbsen"></tbody>
+                </table>
+            </div>
+        </div>
+    `;
+
+    muatDanTampilkanArsip();
+}
+
+function muatDanTampilkanArsip() {
+    const elBln = document.getElementById('arsipFilterBulan');
+    const elThn = document.getElementById('arsipFilterTahun');
+    const elTgl = document.getElementById('arsipFilterTanggal');
+    const tbody = document.getElementById('bodyArsipAbsen');
+    if (!elBln || !elThn || !tbody) return;
+
+    arsipBulanAktif = parseInt(elBln.value);
+    arsipTahunAktif = parseInt(elThn.value);
+
+    if (elTgl) {
+        const prev = elTgl.value;
+        elTgl.innerHTML = buildOptionTanggalLengkap(arsipTahunAktif, arsipBulanAktif, true);
+        elTgl.value = (prev && prev !== 'ALL' && parseInt(prev) <= new Date(arsipTahunAktif, arsipBulanAktif, 0).getDate()) ? prev : 'ALL';
+    }
+
+    tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2 text-amber-600"></i> Menarik data dari <b>Arsip_Absensi_${arsipTahunAktif}</b>...</td></tr>`;
+
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+            .withSuccessHandler(function(res) {
+                arsipLogHarianAktif = (res && res.status === 'success') ? (res.logHarian || []) : [];
+                renderTabelArsipAbsensi();
+            })
+            .withFailureHandler(function(err) {
+                tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-red-500">Gagal memuat arsip: ${err.message}</td></tr>`;
+            })
+            .ambilLogArsipDariSheet(arsipBulanAktif, arsipTahunAktif);
+    } else {
+        arsipLogHarianAktif = [];
+        renderTabelArsipAbsensi();
+    }
+}
+
+function hitungRekapDenganSumberLog(sourceLog, filterTglVal, filterBlnVal, filterThnVal, filterSekolahVal = "ALL") {
+    const backupLogAsli = dummyLogHarian;
+    dummyLogHarian = sourceLog;
+    const hasil = ambilDataRekapTerfilter(filterTglVal, filterBlnVal, filterThnVal, filterSekolahVal);
+    dummyLogHarian = backupLogAsli;
+    return hasil;
+}
+
+function renderTabelArsipAbsensi() {
+    const tbody = document.getElementById('bodyArsipAbsen');
+    const labelPeriode = document.getElementById('labelPeriodeArsip');
+    if (!tbody) return;
+
+    const filterSekolahVal = document.getElementById('arsipFilterSekolah')?.value || "ALL";
+    const filterTglVal = document.getElementById('arsipFilterTanggal')?.value || "ALL";
+    const namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    const namaBulanShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
+
+    if (labelPeriode) {
+        const sheetName = `Log_Harian_${namaBulanShort[arsipBulanAktif - 1]}_${arsipTahunAktif}`;
+        labelPeriode.innerText = filterTglVal !== "ALL"
+            ? `Arsip Harian: ${filterTglVal} ${namaBulan[arsipBulanAktif - 1]} ${arsipTahunAktif} (${sheetName})`
+            : `Arsip Bulanan: ${namaBulan[arsipBulanAktif - 1]} ${arsipTahunAktif} (${sheetName})`;
+    }
+
+    let dataTampil = hitungRekapDenganSumberLog(arsipLogHarianAktif, filterTglVal, arsipBulanAktif, arsipTahunAktif, filterSekolahVal);
+    if (filterSekolahVal !== "ALL") {
+        let sekolahObj = dummySekolah.find(s => String(s.id) === String(filterSekolahVal));
+        let nmSekolah = sekolahObj ? sekolahObj.nama.toUpperCase() : "";
+        dataTampil = dataTampil.filter(a => String(a.sekolahId) === String(filterSekolahVal) || String(a.sekolah).toUpperCase().includes(nmSekolah));
+    }
+
+    if (dataTampil.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-slate-500">Data arsip tidak ditemukan atau belum ada pegawai.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = dataTampil.map((a, i) => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50 text-sm">
+            <td class="p-3 text-center text-slate-500 font-semibold">${i + 1}</td>
+            <td class="p-3 font-semibold text-slate-800">${a.nama}</td>
+            <td class="p-3 text-slate-500 font-mono text-xs">${a.nip}</td>
+            <td class="p-3 text-slate-600">${a.sekolah || '-'}</td>
+            <td class="p-3 text-center font-bold text-indigo-600 bg-indigo-50/50">${a.hariKerja || 0} Hari</td>
+            <td class="p-3 text-center font-bold text-blue-600">${a.hadir || 0}</td>
+            <td class="p-3 text-center font-bold text-orange-600">${a.terlambatMin || 0} Mnt</td>
+            <td class="p-3 text-center font-bold text-yellow-600">${a.cepatPulangMin || 0} Mnt</td>
+            <td class="p-3 text-center font-bold text-emerald-600">${a.izin || 0}</td>
+            <td class="p-3 text-center font-bold text-teal-600">${a.cuti || 0}</td>
+            <td class="p-3 text-center font-bold text-purple-600">${a.sakit || 0}</td>
+            <td class="p-3 text-center font-bold text-cyan-600">${a.dinasLuar || 0}</td>
+            <td class="p-3 text-center font-bold text-red-600">${a.tanpaKet || 0}</td>
+        </tr>
+    `).join('');
+}
+
+function prosesUploadArsipCSV(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const targetBln = parseInt(document.getElementById('arsipFilterBulan').value);
+    const targetThn = parseInt(document.getElementById('arsipFilterTahun').value);
+    const namaBulanShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
+    const labelSheet = `Log_Harian_${namaBulanShort[targetBln - 1]}_${targetThn}`;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { raw: false, dateNF: 'yyyy-mm-dd' });
+
+            let riwayatHarian = {};
+            let barisCocok = 0;
+            let barisDitolakBedaBulan = 0;
+            let daftarTanggalCocok = new Set();
+
+            jsonData.forEach(row => {
+                const keys = Object.keys(row);
+                const getCol = (kwList) => {
+                    let k = keys.find(x => kwList.some(kw => x.toLowerCase().trim() === kw || x.toLowerCase().trim().includes(kw)));
+                    return k ? String(row[k] || '').trim() : '';
+                };
+                let nipPegawai = getCol(['nip']);
+                let namaPegawai = getCol(['nama pegawai', 'nama', 'name']) || '-';
+                let namaSekolah = getCol(['sekolah', 'school_name', 'school']) || '-';
+                let tanggal = getCol(['tanggal', 'tgl', 'date']);
+                let jam = getCol(['jam', 'waktu', 'time']);
+                let status = getCol(['status', 'keterangan']).toUpperCase();
+
+                if (!nipPegawai || !tanggal) return;
+                let tglCheck = parseTanggalLog(tanggal);
+
+                // PENGAMAN KETAT: HANYA TERIMA BULAN & TAHUN YANG SAMA DENGAN FILTER ARSIP
+                if (tglCheck.mm !== targetBln || tglCheck.yyyy !== targetThn) {
+                    barisDitolakBedaBulan++;
+                    return;
+                }
+
+                let cleanNip = String(nipPegawai).replace(/['\s]/g, '');
+                let pegEksis = dummyPegawai.find(p => String(p.nip).replace(/['\s]/g, '') === cleanNip);
+                if (!pegEksis) return;
+
+                barisCocok++;
+                daftarTanggalCocok.add(`${String(tglCheck.dd).padStart(2, '0')}/${String(tglCheck.mm).padStart(2, '0')}/${tglCheck.yyyy}`);
+
+                let key = `${cleanNip}_${tglCheck.yyyy}-${tglCheck.mm}-${tglCheck.dd}`;
+                if (!riwayatHarian[key]) {
+                    riwayatHarian[key] = {
+                        nip: pegEksis.nip, nama: pegEksis.nama || namaPegawai, sekolah: pegEksis.sekolah || namaSekolah,
+                        yyyy: tglCheck.yyyy, mm: tglCheck.mm, dd: tglCheck.dd,
+                        datang: null, pulang: null, izin: 0, cuti: 0, sakit: 0, dinasLuar: 0
+                    };
+                }
+                if (status === 'IZIN') riwayatHarian[key].izin = 1;
+                else if (status === 'CUTI') riwayatHarian[key].cuti = 1;
+                else if (status === 'SAKIT') riwayatHarian[key].sakit = 1;
+                else if (status === 'DINAS LUAR' || status === 'DL') riwayatHarian[key].dinasLuar = 1;
+                else if (status === 'MASUK' || status === 'DATANG') {
+                    if (!riwayatHarian[key].datang || jam < riwayatHarian[key].datang) riwayatHarian[key].datang = jam;
+                } else if (status === 'PULANG') {
+                    if (!riwayatHarian[key].pulang || jam > riwayatHarian[key].pulang) riwayatHarian[key].pulang = jam;
+                }
+            });
+
+            if (barisCocok === 0) {
+                Swal.fire('Tidak Ada Data Cocok', `Tidak ditemukan baris CSV untuk periode ${labelSheet}. (${barisDitolakBedaBulan} baris beda bulan/tahun ditolak)`, 'warning');
+                return;
+            }
+
+            // POP-UP KONFIRMASI (OKE / BATAL) SEBELUM MEMPROSES
+            Swal.fire({
+                icon: 'question',
+                title: 'Konfirmasi Unggah Arsip',
+                html: `
+                    <div class="text-left text-xs text-slate-700 space-y-1.5 bg-amber-50 p-3 rounded border border-amber-200">
+                        <p><b>File Tujuan:</b> Arsip_Absensi_${targetThn}</p>
+                        <p><b>Sheet Tujuan:</b> ${labelSheet} & Rekap_Absen_${namaBulanShort[targetBln - 1]}_${targetThn}</p>
+                        <p><b>Tanggal di CSV:</b> ${Array.from(daftarTanggalCocok).join(', ')}</p>
+                        <p><b>Baris Cocok:</b> <b class="text-emerald-700">${barisCocok} baris</b></p>
+                        <p><b>Ditolak (Beda Bulan/Tahun):</b> <b class="text-red-600">${barisDitolakBedaBulan} baris</b></p>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-3">Klik <b>OKE</b> untuk menyimpan ke Arsip & memperbarui Dashboard. Klik <b>BATAL</b> jika tidak ingin memproses.</p>
+                `,
+                showCancelButton: true,
+                confirmButtonText: 'OKE',
+                cancelButtonText: 'BATAL',
+                confirmButtonColor: '#d97706',
+                cancelButtonColor: '#64748b'
+            }).then((res) => {
+                if (!res.isConfirmed) return; // BATAL: tidak ada yang diproses
+
+                let logGabungan = [...arsipLogHarianAktif];
+                Object.values(riwayatHarian).forEach(rec => {
+                    let isKet = (rec.izin + rec.cuti + rec.sakit + rec.dinasLuar) > 0;
+                    let hadir = 0, telat = 0, cpt = 0;
+                    if (!isKet && (rec.datang || rec.pulang)) {
+                        hadir = 1;
+                        if (rec.datang) {
+                            let [h, m] = rec.datang.split(':').map(Number);
+                            let tot = (h * 60) + m;
+                            telat = tot > 480 ? tot - 480 : 0;
+                        } else telat = 225;
+                        if (rec.pulang) {
+                            let [h, m] = rec.pulang.split(':').map(Number);
+                            let tot = (h * 60) + m;
+                            cpt = tot < 930 ? 930 - tot : 0;
+                        } else cpt = 225;
+                    }
+
+                    let newItem = {
+                        nip: rec.nip, nama: rec.nama, sekolah: rec.sekolah,
+                        tanggalStr: `${rec.yyyy}-${String(rec.mm).padStart(2, '0')}-${String(rec.dd).padStart(2, '0')}`,
+                        yyyy: rec.yyyy, mm: rec.mm, dd: rec.dd,
+                        hadir, terlambatMin: telat, cepatPulangMin: cpt,
+                        izin: rec.izin, cuti: rec.cuti, sakit: rec.sakit, dinasLuar: rec.dinasLuar,
+                        jamDatang: rec.datang || '', jamPulang: rec.pulang || ''
+                    };
+
+                    let cleanNip = String(rec.nip).replace(/['\s]/g, '');
+                    let idx = logGabungan.findIndex(l =>
+                        String(l.nip || '').replace(/['\s]/g, '') === cleanNip &&
+                        parseInt(l.dd) === rec.dd && parseInt(l.mm) === rec.mm && parseInt(l.yyyy) === rec.yyyy
+                    );
+                    if (idx !== -1) logGabungan[idx] = newItem;
+                    else logGabungan.push(newItem);
+                });
+
+                // Hitung ulang rekap bulanan arsip & snapshot dashboard
+                let rekapArsipBaru = hitungRekapDenganSumberLog(logGabungan, "ALL", targetBln, targetThn, "ALL");
+
+                let backupLog = dummyLogHarian;
+                let backupAbsen = dummyAbsensi;
+                dummyLogHarian = logGabungan;
+                dummyAbsensi = rekapArsipBaru;
+                let snapshotObj = getDashboardData(targetBln, targetThn, true);
+                let snapshotJSON = JSON.stringify(snapshotObj);
+                dummyLogHarian = backupLog;
+                dummyAbsensi = backupAbsen;
+
+                Swal.fire({ title: 'Menyimpan ke Arsip...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+                if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    google.script.run
+                        .withSuccessHandler(function(r) {
+                            if (r && r.status === 'success') {
+                                arsipLogHarianAktif = logGabungan;
+                                let idxArsip = dummyArsip.findIndex(a => parseInt(a.bulan) === targetBln && parseInt(a.tahun) === targetThn);
+                                if (idxArsip !== -1) dummyArsip[idxArsip].snapshot = snapshotJSON;
+                                else dummyArsip.push({ id_periode: `${targetBln}_${targetThn}`, bulan: targetBln, tahun: targetThn, snapshot: snapshotJSON });
+
+                                renderTabelArsipAbsensi();
+                                Swal.fire('Berhasil!', r.message, 'success');
+                            } else {
+                                Swal.fire('Gagal', r?.message || 'Gagal menyimpan ke Arsip.', 'error');
+                            }
+                        })
+                        .withFailureHandler(err => Swal.fire('Error', err.message, 'error'))
+                        .simpanDanSyncArsipAbsensi(targetBln, targetThn, logGabungan, rekapArsipBaru, snapshotJSON);
+                }
+            });
+        } catch (err) {
+            Swal.fire('Error', 'Gagal membaca file CSV: ' + err.message, 'error');
+        }
+    };
+    reader.readAsArrayBuffer(file);
+    event.target.value = '';
 }
     </script>
 </body>
