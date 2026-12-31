@@ -782,3 +782,131 @@ function getLiburOtomatisDariGoogle(tahun) {
     return [...new Set(liburArray)];
   } catch (e) { return []; }
 }
+// ==========================================================
+// FITUR ARSIP ABSENSI (BACA, UNGGAH SUSULAN, & UPDATE DASHBOARD)
+// ==========================================================
+
+function ambilLogArsipDariSheet(bulan, tahun) {
+  try {
+    const ssBackup = getOrCreateBackupSpreadsheetByYear(tahun);
+    const namaBulanBck = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
+    const labelWaktu = `${namaBulanBck[bulan - 1]}_${tahun}`;
+    const namaSheetLog = `Log_Harian_${labelWaktu}`;
+
+    const sheetLog = ssBackup.getSheetByName(namaSheetLog);
+    if (!sheetLog) {
+      return { status: 'not_found', message: `Sheet ${namaSheetLog} tidak ditemukan di Arsip_Absensi_${tahun}.`, logHarian: [] };
+    }
+
+    const raw = sheetLog.getDataRange().getValues();
+    let dataLog = [];
+    if (raw.length > 1) {
+      raw.shift();
+      dataLog = raw.filter(row => row[0]).map(row => {
+        let yr = parseInt(row[3]) || 0;
+        if (yr > 0 && yr < 100) yr += 2000;
+        let mm = parseInt(row[4]) || 0;
+        let dd = parseInt(row[5]) || 0;
+        return {
+          nip: String(row[0] || '').replace(/['\s]/g, '').trim(),
+          nama: String(row[1] || '').trim(),
+          sekolah: String(row[2] || '').trim(),
+          tanggalStr: `${yr}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`,
+          yyyy: yr,
+          mm: mm,
+          dd: dd,
+          hadir: parseInt(row[6]) || 0,
+          terlambatMin: parseInt(row[7]) || 0,
+          cepatPulangMin: parseInt(row[8]) || 0,
+          izin: parseInt(row[9]) || 0,
+          cuti: parseInt(row[10]) || 0,
+          sakit: parseInt(row[11]) || 0,
+          dinasLuar: parseInt(row[12]) || 0,
+          jamDatang: String(row[13] || '').trim(),
+          jamPulang: String(row[14] || '').trim()
+        };
+      });
+    }
+
+    return {
+      status: 'success',
+      fileName: `Arsip_Absensi_${tahun}`,
+      sheetLogName: namaSheetLog,
+      logHarian: dataLog
+    };
+  } catch (e) {
+    return { status: 'error', message: e.message, logHarian: [] };
+  }
+}
+
+function simpanDanSyncArsipAbsensi(bulan, tahun, listLogBaru, listRekapBaru, snapshotJSON) {
+  try {
+    const ssSource = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const ssBackup = getOrCreateBackupSpreadsheetByYear(tahun);
+    const namaBulanBck = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
+    const labelWaktu = `${namaBulanBck[bulan - 1]}_${tahun}`;
+    const namaSheetLog = `Log_Harian_${labelWaktu}`;
+    const namaSheetRekap = `Rekap_Absen_${labelWaktu}`;
+
+    // 1. SIMPAN LOG HARIAN ARSIP (Hanya terima baris yang Tahun & Bulan-nya cocok)
+    let sheetLog = ssBackup.getSheetByName(namaSheetLog) || ssBackup.insertSheet(namaSheetLog);
+    sheetLog.clearContents();
+    let rowsLog = [['NIP', 'Nama_Pegawai', 'Sekolah', 'Tahun', 'Bulan', 'Hari', 'Hadir', 'Keterlambatan', 'Cepat_Pulang', 'Izin', 'Cuti', 'Sakit', 'Dinas_Luar', 'Jam_Datang', 'Jam_Pulang']];
+    (listLogBaru || []).forEach(l => {
+      let yr = parseInt(l.yyyy) || 0;
+      if (yr > 0 && yr < 100) yr += 2000;
+      let mm = parseInt(l.mm) || 0;
+      if (yr !== parseInt(tahun) || mm !== parseInt(bulan)) return; // Pengaman ganda di server
+
+      let cleanNip = String(l.nip || '').replace(/['\s]/g, '');
+      rowsLog.push([
+        "'" + cleanNip, l.nama || '-', l.sekolah || '-', yr, mm, parseInt(l.dd) || 0,
+        parseInt(l.hadir) || 0, parseInt(l.terlambatMin) || 0, parseInt(l.cepatPulangMin) || 0,
+        parseInt(l.izin) || 0, parseInt(l.cuti) || 0, parseInt(l.sakit) || 0, parseInt(l.dinasLuar) || 0,
+        l.jamDatang || '', l.jamPulang || ''
+      ]);
+    });
+    sheetLog.getRange(1, 1, rowsLog.length, 15).setValues(rowsLog);
+
+    // 2. SIMPAN REKAP ABSEN ARSIP
+    let sheetRekap = ssBackup.getSheetByName(namaSheetRekap) || ssBackup.insertSheet(namaSheetRekap);
+    sheetRekap.clearContents();
+    let rowsRekap = [['NIP', 'Nama_Pegawai', 'Sekolah', 'Hari_Kerja', 'Hadir', 'Keterlambatan', 'Cepat_Pulang', 'Izin', 'Cuti', 'Sakit', 'Dinas_Luar', 'Tanpa_Ket']];
+    (listRekapBaru || []).forEach(a => {
+      let cleanNip = String(a.nip || '').replace(/['\s]/g, '');
+      rowsRekap.push([
+        "'" + cleanNip, a.nama || '-', a.sekolah || '-',
+        parseInt(a.hariKerja) || 0, parseInt(a.hadir) || 0,
+        parseInt(a.terlambatMin) || 0, parseInt(a.cepatPulangMin) || 0,
+        parseInt(a.izin) || 0, parseInt(a.cuti) || 0, parseInt(a.sakit) || 0,
+        parseInt(a.dinasLuar) || 0, parseInt(a.tanpaKet) || 0
+      ]);
+    });
+    sheetRekap.getRange(1, 1, rowsRekap.length, 12).setValues(rowsRekap);
+
+    // 3. PERBARUI SNAPSHOT DI Arsip_Dashboard (SPREADSHEET UTAMA)
+    if (snapshotJSON) {
+      let sheetArsip = ssSource.getSheetByName('Arsip_Dashboard');
+      if (!sheetArsip) {
+        sheetArsip = ssSource.insertSheet('Arsip_Dashboard');
+        sheetArsip.appendRow(['ID_Periode', 'Bulan', 'Tahun', 'Data_Snapshot']);
+      }
+      const idPeriode = `${bulan}_${tahun}`;
+      const dataA = sheetArsip.getDataRange().getValues();
+      let rowIndex = -1;
+      for (let i = 1; i < dataA.length; i++) {
+        if (String(dataA[i][0]) === String(idPeriode)) { rowIndex = i + 1; break; }
+      }
+      if (rowIndex > -1) {
+        sheetArsip.getRange(rowIndex, 2, 1, 3).setValues([[bulan, tahun, snapshotJSON]]);
+      } else {
+        sheetArsip.appendRow([idPeriode, bulan, tahun, snapshotJSON]);
+      }
+    }
+
+    SpreadsheetApp.flush();
+    return { status: 'success', message: `Arsip ${labelWaktu} & Dashboard berhasil diperbarui.` };
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
