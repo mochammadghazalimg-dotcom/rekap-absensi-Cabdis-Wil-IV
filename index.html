@@ -441,6 +441,37 @@ function periksaBackupOtomatis() {
                 }
             });
         }
+        function buildOptionTanggalLengkap(tahun, bulan, includeAllOption = false) {
+          const namaHari = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+          const namaBulanShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
+          const jumlahHari = new Date(tahun, bulan, 0).getDate();
+
+          let html = includeAllOption
+            ? `<option value="ALL">Semua Tanggal (Rekap Bulanan)</option>`
+            : `<option value="">-- Pilih Tanggal --</option>`;
+
+          for (let d = 1; d <= jumlahHari; d++) {
+            const dt = new Date(tahun, bulan - 1, d);
+            const dow = dt.getDay();
+            const dateStr = `${tahun}-${String(bulan).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const isLiburNas = Array.isArray(LIBUR_NASIONAL) && LIBUR_NASIONAL.includes(dateStr);
+            const isWeekend = (dow === 0 || dow === 6);
+
+            let label = `${String(d).padStart(2, '0')} ${namaBulanShort[bulan - 1]} ${tahun} (${namaHari[dow]})`;
+            let style = '';
+
+            if (isLiburNas) {
+              label += ' - Tanggal Merah';
+              style = 'color:#dc2626; font-weight:600;';
+            } else if (isWeekend) {
+              label += ' - Libur Akhir Pekan';
+              style = 'color:#64748b;';
+            }
+
+            html += `<option value="${d}" style="${style}">${label}</option>`;
+          }
+          return html;
+        }
 
         function hitungHariKerjaBulanIni(year, month, maxDay = null) {
             let totalWorkdays = 0;
@@ -1746,10 +1777,7 @@ function periksaBackupOtomatis() {
             let optionsSekolah = `<option value="ALL" ${wajoIdAbs === 'ALL' ? 'selected' : ''}>Semua Sekolah</option>` + 
                 dummySekolah.map(s => `<option value="${s.id}" ${s.id == wajoIdAbs ? 'selected' : ''}>${s.nama}</option>`).join('');
 
-            let optionTanggal = `<option value="ALL">Semua Tanggal (Rekap Bulanan)</option>`;
-            for(let d = 1; d <= 31; d++) {
-                optionTanggal += `<option value="${d}">Tanggal ${d}</option>`;
-            }
+            let optionTanggal = buildOptionTanggalLengkap(currentTahun, currentBulan, true);
 
             let namaBulan = [
                 "Januari", "Februari", "Maret", "April", "Mei", "Juni", 
@@ -2800,10 +2828,7 @@ function renderEditAbsensi(container) {
     let optionsSekolah = `<option value="ALL">Semua Sekolah</option>` + 
         dummySekolah.map(s => `<option value="${s.id}">${s.nama}</option>`).join('');
 
-    let optionTanggal = `<option value="">-- Pilih Tanggal --</option>`;
-    for(let d = 1; d <= 31; d++) {
-        optionTanggal += `<option value="${d}">Tanggal ${d}</option>`;
-    }
+    let optionTanggal = buildOptionTanggalLengkap(currentTahun, currentBulan, false);
 
     let namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
     let optionBulan = namaBulan.map((b, idx) => `<option value="${idx + 1}" ${(idx + 1) === currentBulan ? 'selected' : ''}>${b}</option>`).join('');
